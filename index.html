@@ -1,0 +1,95 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>Dashboard พนักงานขับรถ + สถานะรถ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f4f6fa;--sf:#fff;--tx:#1b2330;--mu:#6b7686;--bd:#d9dfe8;--ac:#2563eb;--we:#d33}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1220;--sf:#151d2e;--tx:#e6ebf4;--mu:#8a97ad;--bd:#27324a;--ac:#4f8cff;--we:#ff6b6b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 "Noto Sans Thai",system-ui,sans-serif;padding:12px}
+h1{font-size:18px;margin:0 0 8px}.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+button,input{font:inherit;color:var(--tx);background:var(--sf);border:1px solid var(--bd);border-radius:6px;padding:5px 9px}button{cursor:pointer}
+.tabs button{font-weight:600;padding:7px 16px}.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.leg button{font-weight:600;padding:3px 9px;border:2px solid transparent}.leg button.on{border-color:var(--ac)}
+.wrap{overflow:auto;max-height:70vh;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}
+table{border-collapse:separate;border-spacing:2px}th{font-size:11px;color:var(--mu);font-weight:500;position:sticky;top:0;background:var(--sf);z-index:2;padding:3px}
+th.we{color:var(--we)}th.td{color:var(--ac);font-weight:700}
+td.n{position:sticky;left:0;background:var(--sf);z-index:1;white-space:nowrap;padding:2px 8px;min-width:220px}td.n small{color:var(--mu);margin-left:6px}
+td.c{min-width:42px;max-width:42px;height:26px;text-align:center;border-radius:6px;font-size:10.5px;font-weight:600;background:rgba(128,140,160,.1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:relative}
+td.c.dim{opacity:.18}td.c.df::after{content:"";position:absolute;right:0;top:0;border:4px solid transparent;border-top-color:#e11;border-right-color:#e11}
+.sum td{font-size:11px;text-align:center;color:var(--mu)}.sum td.n{color:var(--tx);font-weight:600}
+#st{color:var(--mu);font-size:12px}.err{background:rgba(220,38,38,.12);border:1px solid #dc2626;padding:8px 12px;border-radius:6px;margin-bottom:8px;display:none}
+</style></head><body>
+<h1>Dashboard พนักงานขับรถ + สถานะรถ <small style="font-weight:400;color:var(--mu)">(อ่านอย่างเดียว · ดึงจาก Google Sheet)</small></h1>
+<div class="bar tabs"><button id="td" class="on">🧑‍✈️ วันทำงานพนักงานขับรถ</button><button id="tv">🚛 สถานะรถ</button></div>
+<div class="err" id="err"></div>
+<div class="bar"><button id="pv">◀</button><input type="month" id="m"><button id="nx">▶</button>
+<input id="q" placeholder="ค้นหา..." style="width:170px"><button id="rf">⟳ รีเฟรช</button><span id="st">กำลังโหลด...</span></div>
+<div class="bar leg" id="leg"></div>
+<div class="wrap"><table id="t"></table></div>
+<p style="color:var(--mu);font-size:12px">คลิกชื่อสถานะด้านบนเพื่อเน้นเฉพาะสถานะนั้น · วางเมาส์บนช่องเพื่อดูหมายเหตุ/ผู้บันทึก · ข้อมูลรีเฟรชอัตโนมัติทุก 60 วินาที</p>
+<script>
+/* ===== ตั้งค่า ===== */
+const SHEET_ID='15Jm8Z8MJXNbYW6hSZxIS9UXE6lwywNXbXgaJbucDks0';
+const CSV_URL={d:'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPhCajGPyIbvVYJGQXRnxORV4BLUiXVzR3x2pfGrYOCjJsXp50moGY9ovESONqF7zntJnGreMsSdKh/pub?gid=1028042234&single=true&output=csv',v:'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPhCajGPyIbvVYJGQXRnxORV4BLUiXVzR3x2pfGrYOCjJsXp50moGY9ovESONqF7zntJnGreMsSdKh/pub?gid=109601990&single=true&output=csv'};/* ถ้าใช้ Publish to web ให้ใส่เป็น {d:'ลิงก์CSVวันทำงาน',v:'ลิงก์CSVสถานะรถ'} (ไม่ต้องใส่ก็ได้) */
+const TABS={d:{gid:'1028042234',F:{date:'วันที่',key:'รหัสคน',label:'ชื่อ',sub:'เบอร์รถ',status:'สถานะ',note:'หมายเหตุ',by:'ผู้บันทึก',time:'เวลาบันทึก',rowLabel:'พนักงาน',rowSub:e=>e.k+(e.sub?' · รถ '+e.sub:'')}},v:{gid:'109601990',F:{date:'วันที่',key:'เบอร์รถ',label:'ทะเบียนหัว',sub:'ทะเบียนหาง',status:'สถานะหัว',note:'หมายเหตุหัว',tail:'สถานะหาง',tailNote:'หมายเหตุหาง',by:'ผู้บันทึก',time:'เวลาบันทึก',rowLabel:'เบอร์รถ',rowSub:e=>'เบอร์ '+e.k+(e.sub?' · หาง '+e.sub:'')}}};/* gid ของแต่ละแท็บ + ชื่อคอลัมน์ในชีต */
+let cur='d',F=TABS.d.F,GID=TABS.d.gid;
+/* ================== */
+const $=s=>document.getElementById(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const url=()=>(CSV_URL&&typeof CSV_URL==='object'?CSV_URL[cur]:CSV_URL)||`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=${GID}`;
+const WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
+const PAL=[['#bff0d4','#0b5c33'],['#d8dce4','#3a4352'],['#cfe0ff','#1b3f8a'],['#ffd9b8','#8a4300'],['#fcd4d9','#8a1c2b'],['#fdeeb5','#7a5a00'],['#e3d1ff','#4b2a8a'],['#c9f0f5','#0b5560'],['#f6d0ee','#7a1f6a'],['#e8e0c8','#5a4a1a']];
+const FIX={'W':0,'ปฏิบัติงาน':0,'จอด':1,'คลังยืม':2,'CM':3,'PM':4,'AL':5,'SL':5};
+const SH={'ปฏิบัติงาน':'ทำงาน','เช็คสภาพรถ':'เช็คสภาพ'};
+let recs=[],rows=[],ym='',hl='',colors={};
+function csv(t){const o=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];
+ if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+ else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);o.push(r);r=[];c=''}else c+=ch}
+ if(c||r.length){r.push(c);o.push(r)}return o}
+function nd(s){s=(s||'').trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+ m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m){let y=+m[3];if(y>2400)y-=543;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}return ''}
+function build(txt){const a=(typeof txt==='string'?csv(txt):txt).filter(r=>r.some(x=>x.trim()));if(a.length<2)throw new Error('ไม่พบข้อมูลในชีต');
+ const h=a[0].map(x=>x.trim()),ix=k=>h.indexOf(F[k]);
+ for(const k of ['date','key','status']){if(F[k]&&ix(k)<0)throw new Error('ไม่พบคอลัมน์ “'+F[k]+'” — หัวคอลัมน์ที่พบ: '+h.join(', '))}
+ const g=(r,k)=>F[k]&&ix(k)>=0?(r[ix(k)]||'').trim():'';
+ const map=new Map();recs=[];
+ a.slice(1).forEach(r=>{const d=nd(g(r,'date')),k=g(r,'key'),s=g(r,'status');if(!d||!k||!s)return;
+  const ts=g(r,'time');let e=map.get(k);if(!e){e={k,label:'',sub:'',cells:{}};map.set(k,e)}
+  e.label=g(r,'label')||e.label;e.sub=g(r,'sub')||e.sub;const o=e.cells[d];
+  if(!o||ts>=o.ts)e.cells[d]={s,n:g(r,'note'),ts,by:g(r,'by'),t:g(r,'tail'),tn:g(r,'tailNote')}});
+ rows=[...map.values()].sort((x,y)=>x.k.localeCompare(y.k,'th',{numeric:true}));
+ const cnt={};rows.forEach(e=>Object.values(e.cells).forEach(c=>cnt[c.s]=(cnt[c.s]||0)+1));
+ let n=2;colors={};Object.keys(cnt).sort((x,y)=>cnt[y]-cnt[x]).forEach(s=>{colors[s]=PAL[s in FIX?FIX[s]:(n++%PAL.length)]});
+ const ms=[...new Set(rows.flatMap(e=>Object.keys(e.cells).map(d=>d.slice(0,7))))].sort();
+ if(!ym||!ms.includes(ym))ym=ms[ms.length-1]||ym||new Date().toISOString().slice(0,7);$('m').value=ym}
+const dim=()=>{const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate()};
+function draw(){const n=dim(),[y,mo]=ym.split('-').map(Number),q=$('q').value.toLowerCase();
+ const td=new Date().toISOString().slice(0,7)==ym?new Date().getDate():0;
+ const used={};rows.forEach(e=>{for(let d=1;d<=n;d++){const c=e.cells[ym+'-'+String(d).padStart(2,'0')];if(c)used[c.s]=(used[c.s]||0)+1}});
+ $('leg').innerHTML=Object.keys(used).sort((a,b)=>used[b]-used[a]).map(s=>{const c=colors[s];return `<button data-s="${esc(s)}" class="${hl===s?'on':''}" style="background:${c[0]};color:${c[1]}">${esc(s)} · ${used[s]}</button>`}).join('')||'<span style="color:var(--mu)">ไม่มีข้อมูลในเดือนนี้</span>';
+ $('leg').querySelectorAll('button').forEach(b=>b.onclick=()=>{hl=hl===b.dataset.s?'':b.dataset.s;draw()});
+ let h='<tr><th style="left:0;z-index:3">'+F.rowLabel+' ('+rows.length+')</th>';
+ for(let d=1;d<=n;d++){const w=new Date(y,mo-1,d).getDay();h+=`<th class="${w%6==0?'we':''} ${d==td?'td':''}">${WD[w]}<br>${String(d).padStart(2,'0')}</th>`}h+='</tr>';
+ rows.filter(e=>!q||(e.k+e.label+e.sub).toLowerCase().includes(q)).forEach(e=>{
+  h+=`<tr><td class="n">${esc(e.label||e.k)}<small>${esc(F.rowSub(e))}</small></td>`;
+  for(let d=1;d<=n;d++){const c=e.cells[ym+'-'+String(d).padStart(2,'0')];
+   if(!c){h+='<td class="c"></td>';continue}const col=colors[c.s],df=c.t&&c.t!==c.s;
+   const tip=[c.s+(c.n?' — '+c.n:''),df?'หาง: '+c.t+(c.tn?' — '+c.tn:''):'',c.by?'บันทึกโดย '+c.by:'',c.ts].filter(Boolean).join('\n');
+   h+=`<td class="c ${hl&&hl!==c.s?'dim':''} ${df?'df':''}" style="background:${col[0]};color:${col[1]}" title="${esc(tip)}">${esc(SH[c.s]||c.s)}</td>`}h+='</tr>'});
+ Object.keys(used).sort((a,b)=>used[b]-used[a]).forEach(s=>{h+=`<tr class="sum"><td class="n"><span style="color:${colors[s][1]}">●</span> ${esc(s)}</td>`;
+  for(let d=1;d<=n;d++){let t=0;const k=ym+'-'+String(d).padStart(2,'0');rows.forEach(e=>{if(e.cells[k]&&e.cells[k].s===s)t++});h+=`<td>${t||''}</td>`}h+='</tr>'});
+ $('t').innerHTML=h}
+function jsonp(){return new Promise((res,rej)=>{const s=document.createElement('script');const bad=m=>{clearTimeout(to);s.remove();rej(new Error(m))};
+ const to=setTimeout(()=>bad('หมดเวลาเชื่อมต่อ Google Sheet'),15000);
+ window.__gv=r=>{if(r.status!=='ok')return bad((r.errors&&r.errors[0]&&r.errors[0].detailed_message)||'อ่านชีตไม่ได้');clearTimeout(to);s.remove();
+  res([r.table.cols.map(c=>c.label||c.id)].concat(r.table.rows.map(x=>x.c.map(c=>c?(c.f!=null?c.f:(c.v==null?'':c.v)):''))))};
+ s.onerror=()=>bad('เชื่อมต่อ Google Sheet ไม่ได้ (เครือข่ายถูกบล็อก หรือชีตไม่ได้แชร์เป็นสาธารณะ)');
+ s.src=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?gid=${GID}&headers=1&tqx=responseHandler:__gv`;document.head.appendChild(s)})}
+async function get(){try{const r=await fetch(url(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return await r.text()}catch(e){if(typeof CSV_URL==='object'?CSV_URL[cur]:CSV_URL)throw e;return await jsonp()}}
+async function load(){const my=cur;$('st').textContent='กำลังโหลด...';try{const txt=await get();if(my!==cur)return;build(txt);$('err').style.display='none';draw();$('st').textContent='อัปเดตล่าสุด '+new Date().toLocaleTimeString('th-TH')}
+ catch(e){if(my!==cur)return;$('st').textContent='โหลดไม่สำเร็จ';const b=$('err');b.style.display='block';b.innerHTML='โหลดข้อมูลจาก Google Sheet ไม่สำเร็จ: '+esc(e.message)+'<br>ตรวจสอบว่าชีตแชร์เป็น “ทุกคนที่มีลิงก์ดูได้” หรือใช้ File → Share → Publish to web (CSV) แล้วใส่ลิงก์ในตัวแปร CSV_URL'}}
+function tab(k){TABS[cur].s={rows,ym,hl,colors};cur=k;F=TABS[k].F;GID=TABS[k].gid;const s=TABS[k].s||{rows:[],ym:'',hl:'',colors:{}};({rows,ym,hl,colors}=s);
+ $('td').className=k=='d'?'on':'';$('tv').className=k=='v'?'on':'';$('m').value=ym;$('q').value='';draw();load()}
+function shift(k){const[y,m]=ym.split('-').map(Number),d=new Date(y,m-1+k,1);ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');$('m').value=ym;draw()}
+$('td').onclick=()=>cur!='d'&&tab('d');$('tv').onclick=()=>cur!='v'&&tab('v');
+$('pv').onclick=()=>shift(-1);$('nx').onclick=()=>shift(1);$('rf').onclick=load;$('q').oninput=draw;$('m').onchange=e=>{if(e.target.value){ym=e.target.value;draw()}};
+load();setInterval(load,60000);
+</script></body></html>
