@@ -76,7 +76,7 @@ tr:last-child td{border-bottom:0}
 .dr h2{margin:0;font-size:22px}
 .dr .x{float:right;min-width:0;padding:6px 12px}
 .kv{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
-.kv span{color:var(--mute)}.kv b{font-weight:600;text-align:right}
+.kv span{color:var(--mute)}.kv b{font-weight:600;text-align:right;max-width:64%;word-break:break-word}
 .sec{margin:20px 0 4px;font-weight:700}
 .lnk{display:inline-block;margin-top:14px;color:var(--accent);font-weight:600;text-decoration:none}
 @media (prefers-reduced-motion:reduce){.dr{transition:none}}
@@ -221,7 +221,8 @@ function toRecords(csv){
       cont:n("cont"),daily:n("daily"),start:g("start"),swipe:g("swipe"),gps:g("gps"),speed:n("speed"),dev:g("dev"),lat:n("lat"),lon:n("lon")};
   });
 }
-const ts = s => s ? new Date(s.replace(" ","T")).getTime() : NaN;
+const ts = s => s ? new Date(s.replace(" ","T")+"+07:00").getTime() : NaN;
+const fmtDT = s => { const t=ts(s); return isNaN(t)?(s||"-"):new Date(t).toLocaleString("th-TH",{timeZone:"Asia/Bangkok",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}); };
 const gpsAge = v => { const t=ts(v.gps); return isNaN(t)?Infinity:(Date.now()-t)/60000; };
 const isStale = v => gpsAge(v) > GPS_STALE_MIN;
 const fmtMin = m => m==null?"-":`${Math.floor(m/60)} ชม. ${Math.round(m%60)} น.`;
@@ -342,6 +343,36 @@ tick(); setInterval(tick,1000);
 /* ===== รายละเอียดรายคัน ===== */
 const kv=(k,v)=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`;
 const eta=rem=>rem<=0?"เกินแล้ว":"ประมาณ "+new Date(Date.now()+rem*6e4).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Asia/Bangkok"})+" น.";
+/* ===== ชื่อพื้นที่จากพิกัด (OpenStreetMap Nominatim) ===== */
+const GEO={}, PEND={};
+try{Object.assign(GEO,JSON.parse(localStorage.getItem("dfm-geo")||"{}"));}catch(e){}
+const geoKey=(la,lo)=>la.toFixed(3)+","+lo.toFixed(3);
+function fmtAddr(j){
+  const a=j.address||{}, bkk=/กรุงเทพ|bangkok/i.test(a.state||a.city||"");
+  const strip=x=>String(x||"").replace(/^(ตำบล|อำเภอ|จังหวัด|แขวง|เขต|ต\.|อ\.|จ\.)\s*/,"").trim();
+  const tb=bkk?(a.quarter||a.neighbourhood):(a.suburb||a.quarter||a.village||a.hamlet||a.neighbourhood);
+  const am=bkk?(a.suburb||a.city_district||a.district):(a.county||a.city_district||a.district||a.municipality);
+  const pv=a.state||a.province||a.region||(bkk?"กรุงเทพมหานคร":"");
+  const parts=[];
+  if(tb) parts.push((bkk?"แขวง":"ต.")+strip(tb));
+  if(am) parts.push((bkk?"เขต":"อ.")+strip(am));
+  if(pv) parts.push(bkk?strip(pv):"จ."+strip(pv));
+  return parts.length?parts.join(" "):(j.display_name||"");
+}
+function geocode(la,lo){
+  const k=geoKey(la,lo);
+  if(GEO[k]) return Promise.resolve(GEO[k]);
+  if(PEND[k]) return PEND[k];
+  return PEND[k]=fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=th&lat=${la}&lon=${lo}`)
+    .then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(j=>{
+      const t=fmtAddr(j); if(!t) throw new Error("empty");
+      GEO[k]=t;
+      try{ const ks=Object.keys(GEO); if(ks.length>400) delete GEO[ks[0]]; localStorage.setItem("dfm-geo",JSON.stringify(GEO)); }catch(e){}
+      return t;
+    }).finally(()=>{ delete PEND[k]; });
+}
+
 function drawerRender(){
   if(!openPlate) return;
   const v=DATA.find(x=>x.plate===openPlate);
@@ -349,25 +380,35 @@ function drawerRender(){
   const [lb,cl]=LABEL[v.status]||[v.status||"ปกติ","b-ok"], age=gpsAge(v);
   const driving=v.status!=="card_out";
   const hasPos=v.lat!=null&&v.lon!=null&&(v.lat||v.lon);
+  const contTxt=v.cont==null?"-":`${Math.round(v.cont)} นาที <span class="mute">(${fmtMin(v.cont)})</span>`;
+  const dayTxt=v.daily==null?"-":`${v.daily} ชม. <span class="mute">(${fmtH(v.daily)})</span>`;
   $("drBody").innerHTML=`
     <h2>${esc(v.plate)}</h2>
-    <div style="margin:6px 0 2px">${esc(v.driver)||'<span class="mute">ไม่ระบุผู้ขับ</span>'}</div>
-    <span class="badge ${cl}">${esc(lb)}</span>${v.dev?` <span class="badge b-dev">อุปกรณ์แจ้งเตือน: ${esc(v.dev)}</span>`:""}
-    <div class="sec">ชั่วโมงขับ</div>
+    <div style="margin:6px 0 4px"><span class="badge ${cl}">${esc(lb)}</span>${v.dev?` <span class="badge b-dev">อุปกรณ์แจ้งเตือน: ${esc(v.dev)}</span>`:""}</div>
+    <div class="sec">รายละเอียด</div>
+    ${kv("ทะเบียน",esc(v.plate))}
+    ${kv("คนขับ",esc(v.driver)||"-")}
+    ${kv("เลขบัตร 7 หลัก",esc(v.card)||"-")}
+    ${kv("ขับต่อเนื่อง (นาที)",contTxt)}
+    ${kv("ขับสะสม (ชม.)",dayTxt)}
+    ${kv("เริ่มรอบสะสม",esc(fmtDT(v.start)))}
+    ${kv("GPS ล่าสุด",esc(fmtDT(v.gps))+(isFinite(age)?` <span class="mute">(${age<1?"เมื่อสักครู่":Math.round(age)+" นาทีที่แล้ว"})</span>`:"")+(isStale(v)?' <span style="color:var(--bad)">· หยุดส่ง</span>':""))}
+    ${kv("พิกัดปัจจุบัน",hasPos?'<span id="drLoc">กำลังค้นหาชื่อพื้นที่…</span><div class="mute" style="font-weight:400">'+v.lat.toFixed(5)+", "+v.lon.toFixed(5)+"</div>":"-")}
+    ${hasPos?`<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">เปิดตำแหน่งใน Google Maps</a>`:""}
+    <div class="sec">ความคืบหน้า</div>
     <div style="padding:6px 0">${bar(v.cont,LIMIT_CONT_MIN,"m")}</div>
     ${driving&&v.cont!=null?kv("คาดว่าครบ 4 ชม.",eta(LIMIT_CONT_MIN-v.cont)):""}
     <div style="padding:10px 0 6px">${bar(v.daily,LIMIT_DAY_H,"h")}</div>
     ${driving&&v.daily!=null?kv("คาดว่าครบ 10 ชม.",eta((LIMIT_DAY_H-v.daily)*60)):""}
     <div class="mute" style="margin-top:6px">เวลาคาดการณ์คำนวณจากการขับต่อเนื่องนับจากตอนนี้</div>
-    <div class="sec">ข้อมูลรถและผู้ขับ</div>
-    ${kv("Sub Group",esc(v.group)||"-")}${kv("เลขบัตร 7 หลัก",esc(v.card)||"-")}
-    ${kv("รูดบัตร (ครั้ง)",esc(v.swipe)||"-")}${kv("เริ่มรอบสะสม",esc(v.start)||"-")}
-    <div class="sec">ตำแหน่งล่าสุด</div>
-    ${kv("GPS ล่าสุด",esc(v.gps)||"-")}
-    ${kv("ส่งมาเมื่อ",isFinite(age)?(age<1?"ไม่ถึง 1 นาทีที่แล้ว":Math.round(age)+" นาทีที่แล้ว")+(isStale(v)?' <span style="color:var(--bad)">· หยุดส่ง</span>':""):"-")}
-    ${kv("ความเร็ว",v.speed!=null?v.speed+" กม./ชม.":"-")}
-    ${kv("พิกัด",hasPos?v.lat+", "+v.lon:"-")}
-    ${hasPos?`<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">เปิดตำแหน่งใน Google Maps</a>`:""}`;
+    <div class="sec">ข้อมูลเพิ่มเติม</div>
+    ${kv("Sub Group",esc(v.group)||"-")}${kv("รูดบัตร (ครั้ง)",esc(v.swipe)||"-")}${kv("ความเร็ว",v.speed!=null?v.speed+" กม./ชม.":"-")}`;
+  if(hasPos){
+    const plate=v.plate, set=t=>{ const el=$("drLoc"); if(el&&openPlate===plate) el.textContent=t; };
+    const c=GEO[geoKey(v.lat,v.lon)];
+    if(c) set(c);
+    else geocode(v.lat,v.lon).then(set).catch(()=>set("ไม่สามารถค้นหาชื่อพื้นที่ได้"));
+  }
 }
 function openDrawer(plate){
   openPlate=plate; drawerRender();
