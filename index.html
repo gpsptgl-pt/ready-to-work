@@ -414,19 +414,26 @@ async function loadTL(){
   if(openPlate) drawerRender();
 }
 function tlModel(v){
-  const real=TL&&TL[v.plate];
-  if(real&&real.length) return {real:true,segs:real};
   const now=Date.now(), st=ts(v.start), cs=ts(v.cs), out=[];
+  const hist=(TL&&TL[v.plate])||[];
   if(!isNaN(cs)){
+    // ประวัติสะสมใน DFC_TIMELINE (รอบก่อนหน้า) + รอบล่าสุดจาก API v1
     const inserted=v.ins===""?v.status!=="card_out":/^(true|1|y|yes)/i.test(v.ins);
     const rb=(v.rest||0)*6e4, pre0=cs-rb;
     const end=inserted?now:Math.min(now,cs+(v.csMin||0)*6e4);
-    if(!isNaN(st)&&st<pre0-6e4) out.push({k:"u",a:st,b:pre0});
-    if(rb>0) out.push({k:"r",a:pre0,b:cs,p:true});
-    out.push({k:"d",a:cs,b:Math.max(end,cs+6e4)});
-    if(!inserted&&now-end>6e4) out.push({k:"r",a:end,b:now});
-    return {real:false,partial:true,segs:out,rb};
+    const hs=hist.filter(x=>x.a<pre0).map(x=>({k:x.k,a:x.a,b:Math.min(x.b,pre0)}));
+    const cur=[];
+    if(rb>0) cur.push({k:"r",a:pre0,b:cs,p:!hs.length});
+    cur.push({k:"d",a:cs,b:Math.max(end,cs+6e4)});
+    if(!inserted&&now-end>6e4) cur.push({k:"r",a:end,b:now});
+    const known=hs.length?hs[0].a:pre0;
+    const gap=!isNaN(st)&&st<known-6e4;
+    if(gap) out.push({k:"u",a:st,b:known});
+    out.push(...hs,...cur);
+    const full=hs.length>0&&!gap;
+    return {real:full,partial:!full,segs:out,rb:hs.length?0:rb};
   }
+  if(hist.length) return {real:true,segs:hist};
   const driving=v.status!=="card_out"&&v.cont>0;
   const dS=driving?now-v.cont*6e4:now;
   if(!isNaN(st)&&dS>st) out.push({k:"u",a:st,b:dS});
