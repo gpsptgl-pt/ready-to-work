@@ -71,7 +71,7 @@ tr:last-child td{border-bottom:0}
 [hidden]{display:none!important}
 #rows tr{cursor:pointer}#rows tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .ov{position:fixed;inset:0;background:rgba(10,16,30,.45);display:none;z-index:20}.ov.on{display:block}
-.dr{position:fixed;top:0;right:0;height:100%;width:min(480px,100%);background:var(--card);border-left:1px solid var(--line);z-index:21;transform:translateX(100%);transition:transform .2s;overflow:auto;padding:22px}
+.dr{position:fixed;top:0;right:0;height:100%;width:min(780px,100%);background:var(--card);border-left:1px solid var(--line);z-index:21;transform:translateX(100%);transition:transform .2s;overflow:auto;padding:22px}
 .dr.on{transform:none}
 .dr h2{margin:0;font-size:22px}
 .dr .x{float:right;min-width:0;padding:6px 12px}
@@ -79,6 +79,31 @@ tr:last-child td{border-bottom:0}
 .kv span{color:var(--mute)}.kv b{font-weight:600;text-align:right;max-width:64%;word-break:break-word}
 .sec{margin:20px 0 4px;font-weight:700}
 .lnk{display:inline-block;margin-top:14px;color:var(--accent);font-weight:600;text-decoration:none}
+.tcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:8px 0}
+.tc{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.tc small{display:block;color:var(--mute);font-size:12px}.tc strong{display:block;font-size:17px;line-height:1.3}.tc em{font-style:normal;color:var(--mute);font-size:11px}
+.tc.bad{background:var(--bad-bg);border-color:transparent}.tc.bad strong{color:var(--bad)}
+.tlg{display:flex;flex-wrap:wrap;gap:10px;color:var(--mute);font-size:12px;margin:12px 0 8px}
+.tlg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.tlz{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-bottom:6px}
+.tlz button{min-width:0;padding:3px 10px}
+.tlr{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tll{flex:none;width:100px;white-space:nowrap;border-right:1px solid var(--line);background:var(--card)}
+.tll div{height:36px;padding:4px 8px;font-size:12px;line-height:1.25}.tll div:first-child{height:28px}
+.tll span{color:var(--mute);display:block;font-size:11px}
+.tls{overflow-x:auto;flex:1}
+.tin{position:relative;height:100px}
+.lane{position:absolute;left:0;right:0;height:36px}.lane.l2{background:color-mix(in srgb,var(--mute) 8%,transparent)}
+.tk{position:absolute;top:0;height:28px;border-left:1px solid var(--line);padding-left:4px;font-size:11px;color:var(--mute);line-height:28px;white-space:nowrap}
+.tk.dt{color:var(--ink);font-weight:700;border-left-color:var(--mute)}
+.tb{position:absolute;height:26px;border-radius:7px;font-size:11px;font-weight:600;line-height:24px;text-align:center;overflow:hidden;white-space:nowrap;padding:0 3px;box-sizing:border-box}
+.tb.d{background:#0f766e;color:#fff}.tb.bad{background:#d9441e}
+.tb.pre{background:#7dc4e8;color:#0b3d5c}.tb.rest{background:#cfeede;color:#14532d;border:1px solid #9bd3b5}
+.tb.short{background:#fff3d6;color:#8a6200;border:1px dashed #e0a010}
+.tu{position:absolute;top:28px;height:72px;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mute) 20%,transparent) 6px 12px);color:var(--mute);font-size:11px;text-align:center;padding-top:28px;overflow:hidden;white-space:nowrap}
+.tnow{position:absolute;top:0;height:100px;border-left:2px dashed var(--bad);z-index:3}
+.tnow span{position:absolute;top:3px;left:4px;background:var(--card);color:var(--bad);font-size:11px;font-weight:600;padding:0 5px;border:1px solid var(--bad);border-radius:4px;white-space:nowrap}
+.tw{position:absolute;top:35px;color:#fff;font-size:12px;z-index:2;line-height:22px;text-shadow:0 0 3px #000}
 @media (prefers-reduced-motion:reduce){.dr{transition:none}}
 @media (max-width:760px){body{flex-direction:column}aside{width:100%;display:flex;gap:8px;align-items:center;padding:10px 14px;overflow-x:auto}
 aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:auto;white-space:nowrap;margin:0}main{padding:18px 14px}}
@@ -147,8 +172,6 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
       <div><label for="fRows">แถว</label>
         <select id="fRows" style="min-width:90px"><option>10</option><option>25</option><option>50</option><option>100</option><option value="9999">ทั้งหมด</option></select></div>
       <button class="b pri" id="reload" type="button">รีเฟรช</button>
-      <input type="file" id="file" accept=".csv" hidden>
-      <button class="b" id="upload" type="button">เปิดไฟล์ CSV</button>
     </div>
     <div id="notice"></div>
     <div class="scroll">
@@ -284,18 +307,19 @@ function setData(recs,msg,isErr){
   $("stamp").textContent=msg; $("stamp").classList.toggle("err",!!isErr);
 }
 async function load(){
-  if(demo||(view!=="hours"&&DATA.length)) return;
+  if(view!=="hours"&&DATA.length) return;
   try{
     const res=await fetch(URL_ALL+"&_="+Date.now(),{cache:"no-store"});
     if(!res.ok) throw new Error(res.status);
     const recs=toRecords(await res.text());
     if(!recs.length) throw new Error("empty");
-    $("notice").innerHTML="";
+    $("notice").innerHTML=""; demo=false;
     setData(recs,`อัปเดต ${new Date().toLocaleTimeString("th-TH")} (ทุก ${REFRESH_SEC} วินาที)`);
+    if(openPlate) loadTL();
   }catch(e){
     $("stamp").textContent="โหลดชีตไม่ได้"; $("stamp").classList.add("err");
-    if(!DATA.length){
-      $("notice").innerHTML='<div class="note">ดึงข้อมูลจาก Google Sheets ไม่ได้ (ตรวจว่าชีตแชร์แบบ "ทุกคนที่มีลิงก์" และเปิดไฟล์นี้ผ่านเว็บ http/https) — กำลังแสดงข้อมูลตัวอย่าง หรือกด "เปิดไฟล์ CSV" เพื่อโหลดไฟล์ที่ดาวน์โหลดจากแท็บ DFC_ALL</div>';
+    if(!DATA.length||demo){
+      $("notice").innerHTML='<div class="note">ดึงข้อมูลจาก Google Sheets ไม่ได้ (ตรวจว่าชีตแชร์แบบ "ทุกคนที่มีลิงก์" และเปิดไฟล์นี้ผ่านเว็บ http/https) — กำลังแสดงข้อมูลตัวอย่าง และจะลองดึงใหม่อัตโนมัติ</div>';
       demo=true; setData(sample(),"ข้อมูลตัวอย่าง",true);
     }
   }
@@ -314,12 +338,6 @@ $("fStatus").onchange=e=>{filter=e.target.value;render();};
 ["fGroup","fRows"].forEach(i=>$(i).onchange=render);
 $("fQ").oninput=render;
 $("reload").onclick=()=>{demo=false;load();};
-$("upload").onclick=()=>$("file").click();
-$("file").onchange=async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  demo=true; $("notice").innerHTML="";
-  setData(toRecords(await f.text()),"ข้อมูลจากไฟล์ "+f.name);
-};
 
 /* ===== โหมดสว่าง/มืด ===== */
 function applyTheme(t){
@@ -373,8 +391,99 @@ function geocode(la,lo){
     }).finally(()=>{ delete PEND[k]; });
 }
 
+/* ===== Timeline ขับ/พัก ===== */
+const TL_URL=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=DFC_TIMELINE`;
+const HR=36e5, ZL=[.5,.75,1,1.5,2,3,4];
+let TL=null, tlLoaded=0, tlZi=2, tlFresh=true, tlNowX=0;
+async function loadTL(){
+  if(Date.now()-tlLoaded<30000) return; tlLoaded=Date.now();
+  try{
+    const r=await fetch(TL_URL+"&_="+Date.now(),{cache:"no-store"}); if(!r.ok) throw 0;
+    const rows=parseCSV(await r.text()), h=(rows[0]||[]).map(x=>x.trim());
+    const ip=h.indexOf("ทะเบียน"), it=h.indexOf("ประเภท"), is=h.indexOf("เริ่ม"), ie=h.indexOf("สิ้นสุด");
+    if([ip,it,is,ie].some(i=>i<0)) throw 0;
+    const m={};
+    rows.slice(1).forEach(r=>{
+      const a=ts((r[is]||"").trim()), b=(r[ie]||"").trim()?ts(r[ie].trim()):Date.now();
+      if(!(r[ip]||"").trim()||isNaN(a)||isNaN(b)) return;
+      (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":"r",a,b});
+    });
+    Object.values(m).forEach(l=>l.sort((x,y)=>x.a-y.a)); TL=m;
+  }catch(e){ TL={}; }
+  if(openPlate) drawerRender();
+}
+function tlModel(v){
+  const real=TL&&TL[v.plate];
+  if(real&&real.length) return {real:true,segs:real};
+  const now=Date.now(), st=ts(v.start), out=[];
+  const driving=v.status!=="card_out"&&v.cont>0;
+  const dS=driving?now-v.cont*6e4:now;
+  if(!isNaN(st)&&dS>st) out.push({k:"u",a:st,b:dS});
+  if(driving) out.push({k:"d",a:dS,b:now});
+  return {real:false,segs:out};
+}
+const durTxt=ms=>{const m=Math.round(ms/6e4);return m>=60?`${Math.floor(m/60)} ชม. ${m%60} น.`:`${m} น.`;};
+function tlSection(v){
+  const M=tlModel(v), segs=M.segs, now=Date.now();
+  const dr=segs.filter(x=>x.k==="d"), rs=segs.filter(x=>x.k==="r");
+  let total,longest,between="-",pre="-",cnt="-";
+  if(M.real){
+    total=dr.reduce((t,x)=>t+x.b-x.a,0); longest=Math.max(0,...dr.map(x=>x.b-x.a));
+    const f=dr[0]; cnt=dr.length+" ช่วง";
+    if(f){ const pr=rs.filter(x=>x.b<=f.a+1000).reduce((t,x)=>t+x.b-x.a,0); pre=pr?durTxt(pr):"-";
+      between=durTxt(rs.filter(x=>x.a>=f.a-1000).reduce((t,x)=>t+x.b-x.a,0)); }
+  }else{
+    total=(v.daily||0)*HR; longest=(v.cont||0)*6e4;
+  }
+  const over=Math.max(0,total-LIMIT_DAY_H*HR);
+  const cards=`<div class="tcs">
+    <div class="tc ${over?"bad":""}"><small>ขับแล้วทั้งทริป</small><strong>${durTxt(total)}</strong><em>จากที่ขับได้ ${LIMIT_DAY_H} ชม.</em></div>
+    <div class="tc"><small>เกินกำหนด</small><strong>${over?durTxt(over):"-"}</strong></div>
+    <div class="tc"><small>${M.real?"ขับต่อเนื่องนานสุด":"ขับต่อเนื่องปัจจุบัน"}</small><strong>${longest?durTxt(longest):"-"}</strong><em>เกณฑ์ 4 ชม.</em></div>
+    <div class="tc"><small>พักระหว่างทาง</small><strong>${between}</strong></div>
+    <div class="tc"><small>จำนวนช่วงขับ</small><strong>${cnt}</strong></div>
+    <div class="tc"><small>พักก่อนทริป</small><strong>${pre}</strong></div></div>`;
+  const legend=`<div class="tlg"><span><i style="background:#7dc4e8"></i>พักก่อนทริป</span><span><i style="background:#0f766e"></i>ขับ</span><span><i style="background:#cfeede;border:1px solid #9bd3b5"></i>พัก ≥ 30 น.</span><span><i style="background:#fff3d6;border:1px dashed #e0a010"></i>พักสั้น</span><span><i style="background:#d9441e"></i>ขับติดกันเกิน 4 ชม.</span><span><i style="background:repeating-linear-gradient(45deg,transparent 0 3px,#9aa 3px 6px)"></i>ไม่มีข้อมูลรายช่วง</span></div>`;
+  const note=M.real?"":`<div class="note" style="margin:8px 0">ชีตยังไม่มีข้อมูลรายช่วงขับ/พักของรถคันนี้ (แท็บ DFC_TIMELINE) — แสดงเฉพาะช่วงขับต่อเนื่องปัจจุบันและเวลาเริ่มรอบสะสม</div>`;
+  if(!segs.length) return `<div class="sec">Timeline</div>${cards}${note}`;
+  const z=ZL[tlZi], pxh=36*z;
+  const bk=t=>new Date(t+7*HR);
+  const t0=Math.max(Math.min(...segs.map(x=>x.a)),now-72*HR), t1=Math.max(now,...segs.map(x=>x.b))+2*HR;
+  const s0=Math.floor((t0+7*HR)/HR)*HR-7*HR, X=t=>(t-s0)/HR*pxh, W=Math.ceil(X(t1));
+  const step=z>=2?1:z>=1?2:4, p2=n=>String(n).padStart(2,"0");
+  let ticks="";
+  for(let t=s0;t<=t1;t+=HR){ const d=bk(t), h=d.getUTCHours(); if(h%step) continue;
+    ticks+=h===0?`<div class="tk dt" style="left:${X(t)}px">${p2(d.getUTCDate())}/${p2(d.getUTCMonth()+1)}</div>`:`<div class="tk" style="left:${X(t)}px">${p2(h)}:00</div>`; }
+  let blocks="", marks="", cum=0; const first=segs[0];
+  segs.forEach((g,i)=>{
+    if(g.b<s0) return;
+    const l=X(Math.max(g.a,s0)), w=Math.max(2,X(g.b)-l), dur=g.b-g.a, m=dur/6e4;
+    const lbl=w>=90?durTxt(dur):w>=40?(m<60?Math.round(m)+" น.":(m/60).toFixed(1)+" ชม."):"";
+    if(g.k==="u") blocks+=`<div class="tu" style="left:${l}px;width:${w}px">${w>120?"ไม่มีข้อมูลรายช่วง":""}</div>`;
+    else if(g.k==="d"){
+      blocks+=`<div class="tb d ${dur>4*HR?"bad":""}" style="top:33px;left:${l}px;width:${w}px" title="ขับ ${durTxt(dur)}">${lbl}</div>`;
+      if(dur>4*HR) marks+=`<div class="tw" style="left:${X(g.a+4*HR)-6}px" title="ขับต่อเนื่องครบ 4 ชม.">⚠</div>`;
+      cum+=dur;
+    }else{
+      const cl=g===first?"pre":m>=30?"rest":"short";
+      blocks+=`<div class="tb ${cl}" style="top:69px;left:${l}px;width:${w}px" title="พัก ${durTxt(dur)}">${cl==="short"?"":(g===first&&w>=140?"พักก่อนทริป "+durTxt(dur):lbl)}</div>`;
+    }
+  });
+  tlNowX=X(now);
+  const z0=`<div class="tlz"><button class="b" id="tlm" type="button" aria-label="ซูมออก">−</button><b id="tlzl">${z}x</b><button class="b" id="tlp" type="button" aria-label="ซูมเข้า">+</button><button class="b" id="tlr0" type="button">รีเซ็ต</button></div>`;
+  return `<div class="sec">Timeline</div>${cards}${note}${legend}${z0}
+  <div class="tlr"><div class="tll"><div></div><div><b>ขับ</b><span>รวม ${durTxt(total)}</span></div><div><b>พัก</b><span>${M.real?"รวม "+durTxt(rs.reduce((t,x)=>t+x.b-x.a,0)):"-"}</span></div></div>
+  <div class="tls" id="tlw"><div class="tin" style="width:${W}px"><div class="lane l2" style="top:64px"></div>${ticks}${blocks}${marks}<div class="tnow" style="left:${tlNowX}px"><span>ตอนนี้ ${bk(now).toISOString().slice(11,16)}</span></div></div></div></div>`;
+}
+function tlBind(){
+  const w=$("tlw"); if(!w) return;
+  const zoom=d=>{ const sl=w.scrollLeft, o=ZL[tlZi], fresh=tlFresh; tlZi=d===0?2:Math.min(ZL.length-1,Math.max(0,tlZi+d)); drawerRender(); const n=$("tlw"); if(n&&!fresh) n.scrollLeft=sl*ZL[tlZi]/o; };
+  $("tlm").onclick=()=>zoom(-1); $("tlp").onclick=()=>zoom(1); $("tlr0").onclick=()=>{tlFresh=true;zoom(0);};
+}
+
 function drawerRender(){
   if(!openPlate) return;
+  const keep=$("tlw")?$("tlw").scrollLeft:null;
   const v=DATA.find(x=>x.plate===openPlate);
   if(!v){ $("drBody").innerHTML='<div class="empty">ไม่พบรถคันนี้ในข้อมูลรอบล่าสุด</div>'; return; }
   const [lb,cl]=LABEL[v.status]||[v.status||"ปกติ","b-ok"], age=gpsAge(v);
@@ -395,6 +504,7 @@ function drawerRender(){
     ${kv("GPS ล่าสุด",esc(fmtDT(v.gps))+(isFinite(age)?` <span class="mute">(${age<1?"เมื่อสักครู่":Math.round(age)+" นาทีที่แล้ว"})</span>`:"")+(isStale(v)?' <span style="color:var(--bad)">· หยุดส่ง</span>':""))}
     ${kv("พิกัดปัจจุบัน",hasPos?'<span id="drLoc">กำลังค้นหาชื่อพื้นที่…</span><div class="mute" style="font-weight:400">'+v.lat.toFixed(5)+", "+v.lon.toFixed(5)+"</div>":"-")}
     ${hasPos?`<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">เปิดตำแหน่งใน Google Maps</a>`:""}
+    ${tlSection(v)}
     <div class="sec">ความคืบหน้า</div>
     <div style="padding:6px 0">${bar(v.cont,LIMIT_CONT_MIN,"m")}</div>
     ${driving&&v.cont!=null?kv("คาดว่าครบ 4 ชม.",eta(LIMIT_CONT_MIN-v.cont)):""}
@@ -403,6 +513,8 @@ function drawerRender(){
     <div class="mute" style="margin-top:6px">เวลาคาดการณ์คำนวณจากการขับต่อเนื่องนับจากตอนนี้</div>
     <div class="sec">ข้อมูลเพิ่มเติม</div>
     ${kv("Sub Group",esc(v.group)||"-")}${kv("รูดบัตร (ครั้ง)",esc(v.swipe)||"-")}${kv("ความเร็ว",v.speed!=null?v.speed+" กม./ชม.":"-")}`;
+  const tw=$("tlw");
+  if(tw){ tw.scrollLeft=(tlFresh||keep==null)?Math.max(0,tlNowX-tw.clientWidth*0.75):keep; tlFresh=false; tlBind(); }
   if(hasPos){
     const plate=v.plate, set=t=>{ const el=$("drLoc"); if(el&&openPlate===plate) el.textContent=t; };
     const c=GEO[geoKey(v.lat,v.lon)];
@@ -411,7 +523,7 @@ function drawerRender(){
   }
 }
 function openDrawer(plate){
-  openPlate=plate; drawerRender();
+  openPlate=plate; tlFresh=true; drawerRender(); loadTL();
   $("ov").classList.add("on"); $("dr").classList.add("on"); $("dr").setAttribute("aria-hidden","false"); $("drClose").focus();
 }
 function closeDrawer(){
