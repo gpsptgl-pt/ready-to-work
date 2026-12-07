@@ -130,6 +130,22 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
 #view-work #w-st{color:var(--mu);font-size:12px}
 #view-work .err{background:rgba(220,38,38,.12);border:1px solid #dc2626;padding:8px 12px;border-radius:6px;margin-bottom:8px;display:none}
 #view-work .hint{color:var(--mu);font-size:12px}
+/* ===== Ready ===== */
+.rd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin:0 0 18px}
+.rdk,.rdp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.rdk small{color:var(--mute);display:block}.rdk strong{font-size:34px;line-height:1.25}.rdk strong span{font-size:16px;color:var(--mute);font-weight:500}
+.rdk .pg{min-width:0;margin:8px 0 6px}
+.rdp h3{margin:0 0 4px;font-size:15px}
+.rds{display:grid;grid-template-columns:120px 1fr 46px;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:5px 6px;cursor:pointer;border-radius:8px}
+.rds:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.rds .t{height:18px;border-radius:6px;background:var(--track);overflow:hidden}
+.rds .t i{display:block;height:100%;border-radius:6px;background:var(--mute);opacity:.55}
+.rds.ok .t i{background:var(--ok);opacity:1}.rds b{text-align:right}
+.rdr{display:grid;grid-template-columns:minmax(180px,270px) 1fr 180px;gap:14px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line)}
+.rdr:last-child{border-bottom:0}
+.rdt{height:14px;border-radius:99px;background:var(--track);overflow:hidden}.rdt i{display:block;height:100%;border-radius:99px}
+.rdr .tx{text-align:right;font-size:13px}
+@media (max-width:760px){.rdr{grid-template-columns:1fr}.rdr .tx{text-align:left}}
 </style>
 </head>
 <body>
@@ -140,6 +156,7 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
   <div class="grp" style="margin-top:14px">TOOLS</div>
   <button class="nav" data-v="drivers" type="button">วันทำงานพนักงานขับรถ</button>
   <button class="nav" data-v="vehicles" type="button">สถานะรถ</button>
+  <button class="nav" data-v="ready" type="button">Ready</button>
 </aside>
 <main>
   <div class="top">
@@ -191,6 +208,22 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
     <div class="wwrap"><table id="w-t"></table></div>
     <p class="hint">คลิกชื่อสถานะด้านบนเพื่อเน้นเฉพาะสถานะนั้น · วางเมาส์บนช่องเพื่อดูหมายเหตุ/ผู้บันทึก · ข้อมูลรีเฟรชอัตโนมัติทุก 60 วินาที</p>
   </div>
+  <div id="view-ready" hidden>
+    <div id="rd-note"></div>
+    <section class="cards" id="rd-kpi" aria-label="สรุปความพร้อม"></section>
+    <section class="rd-grid" id="rd-brk"></section>
+    <section class="panel">
+      <div style="padding:16px 18px 0"><h3 style="margin:0;font-size:15px">ชั่วโมงขับสะสมต่อรอบ · ขับแล้ว / เหลือ (เกณฑ์ 10 ชม.)</h3><div class="mute" id="rd-cnt"></div></div>
+      <div class="bar">
+        <div><label for="rd-s">แสดง</label><select id="rd-s"><option value="in">เสียบบัตรอยู่</option><option value="all">ทั้งหมด</option></select></div>
+        <div><label for="rd-g">กลุ่ม (Sub Group)</label><select id="rd-g"><option value="">ทั้งหมด</option></select></div>
+        <div><label for="rd-q">ค้นหา</label><input id="rd-q" placeholder="ชื่อ / ทะเบียน / บัตร"></div>
+        <div><label for="rd-o">เรียง</label><select id="rd-o"><option value="rem">เหลือน้อยสุดก่อน</option><option value="most">เหลือมากสุดก่อน</option><option value="name">ชื่อ ก-ฮ</option></select></div>
+        <div><label for="rd-n">แถว</label><select id="rd-n" style="min-width:90px"><option>25</option><option>50</option><option>100</option><option value="9999">ทั้งหมด</option></select></div>
+      </div>
+      <div id="rd-list"></div>
+    </section>
+  </div>
 </main>
 
 <div class="ov" id="ov"></div>
@@ -217,7 +250,7 @@ const CARDS = [
   ["all","บัตรที่ติดตาม","var(--mute)"],["active","เสียบบัตรอยู่","var(--ok)"],["near_limit","ใกล้ครบ","var(--warn)"],
   ["over_4h","ครบ 4 ชม.","var(--bad)"],["over_10h","ครบ 10 ชม.","var(--out)"],["card_out","ถอดบัตร / พัก","var(--info)"],["gps_stale","GPS หยุดส่ง","var(--mute)"]];
 
-let view = "hours", workShow = () => {};
+let view = "hours", workShow = () => {}, readyRender = () => {}, readyShow = () => {};
 let DATA = [], VIEW = [], openPlate = null, filter = "alerts", demo = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -304,11 +337,11 @@ function render(){
 }
 
 function setData(recs,msg,isErr){
-  DATA=recs; renderGroups(); render(); drawerRender();
+  DATA=recs; renderGroups(); render(); drawerRender(); readyRender();
   $("stamp").textContent=msg; $("stamp").classList.toggle("err",!!isErr);
 }
 async function load(){
-  if(view!=="hours"&&DATA.length) return;
+  if(view!=="hours"&&view!=="ready"&&DATA.length) return;
   try{
     const res=await fetch(URL_ALL+"&_="+Date.now(),{cache:"no-store"});
     if(!res.ok) throw new Error(res.status);
@@ -618,24 +651,102 @@ function tab(k){TABS[cur].s={rows,ym,hl,colors};cur=k;F=TABS[k].F;GID=TABS[k].gi
 function shift(k){const[y,m]=ym.split('-').map(Number),d=new Date(y,m-1+k,1);ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');$('m').value=ym;draw()}
 $('pv').onclick=()=>shift(-1);$('nx').onclick=()=>shift(1);$('rf').onclick=load;$('q').oninput=draw;$('m').onchange=e=>{if(e.target.value){ym=e.target.value;draw()}};
 workShow=k=>{ if(k!==cur) tab(k); else load(); };
-setInterval(()=>{if(view!=='hours')load()},60000);
+setInterval(()=>{if(view!=='hours'&&view!=='ready')load()},60000);
+})();
+
+/* ===== เครื่องมือ: Ready (พร้อมรับงานวันนี้) ===== */
+(function(){
+const PUB='https://docs.google.com/spreadsheets/d/e/2PACX-1vRPhCajGPyIbvVYJGQXRnxORV4BLUiXVzR3x2pfGrYOCjJsXp50moGY9ovESONqF7zntJnGreMsSdKh/pub?gid=';
+const SRC={d:PUB+'1028042234&single=true&output=csv',v:PUB+'109601990&single=true&output=csv'};
+const FD={date:'วันที่',key:'รหัสคน',status:'สถานะ',time:'เวลาบันทึก'};
+const FV={date:'วันที่',key:'เบอร์รถ',status:'สถานะหัว',time:'เวลาบันทึก'};
+/* สถานะที่นับเป็น "พร้อมรับงาน" ตั้งต้น — คลิกแถวสถานะในหน้าเว็บเพื่อสลับได้ (จำไว้ในเบราว์เซอร์) */
+const OK={d:new Set(['W','WH','ปฏิบัติงาน']),v:new Set(['ปฏิบัติงาน','W','จอด'])};
+try{const x=JSON.parse(localStorage.getItem('rd-ok')||'null');if(x){OK.d=new Set(x.d);OK.v=new Set(x.v);}}catch(e){}
+const save=()=>{try{localStorage.setItem('rd-ok',JSON.stringify({d:[...OK.d],v:[...OK.v]}));}catch(e){}};
+const R={d:[],v:[],err:'',at:''};
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'});
+const nd=s=>{s=(s||'').trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+ m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m){let y=+m[3];if(y>2400)y-=543;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}return ''};
+function pick(txt,F){
+  const a=parseCSV(txt).filter(r=>r.some(x=>x.trim()));if(a.length<2)return [];
+  const h=a[0].map(x=>x.trim()),ix=k=>h.indexOf(F[k]);
+  for(const k of ['date','key','status']) if(ix(k)<0) throw new Error('ไม่พบคอลัมน์ “'+F[k]+'”');
+  const day=today(),m=new Map();
+  a.slice(1).forEach(r=>{
+    if(nd(r[ix('date')])!==day) return;
+    const k=(r[ix('key')]||'').trim(),s=(r[ix('status')]||'').trim(); if(!k||!s) return;
+    const t=ix('time')>=0?(r[ix('time')]||''):'', o=m.get(k);
+    if(!o||t>=o.t) m.set(k,{k,s,t});
+  });
+  return [...m.values()];
+}
+async function loadSheets(){
+  try{
+    const [a,b]=await Promise.all([fetch(SRC.d,{cache:'no-store'}),fetch(SRC.v,{cache:'no-store'})]);
+    if(!a.ok||!b.ok) throw new Error('HTTP '+(a.ok?b.status:a.status));
+    R.d=pick(await a.text(),FD); R.v=pick(await b.text(),FV); R.err=''; R.at=new Date().toLocaleTimeString('th-TH');
+  }catch(e){ R.err=e.message||String(e); }
+  draw();
+}
+function kp(label,list,key,unit){
+  const n=list.filter(x=>OK[key].has(x.s)).length,t=list.length,p=t?n/t:0;
+  return `<div class="rdk"><small>${label}</small><strong>${n} <span>/ ${t} ${unit}</span></strong>
+    <div class="pg"><span style="width:${p*100}%;background:var(--ok)"></span></div><div class="mute">${Math.round(p*100)}% ของที่มีสถานะวันนี้</div></div>`;
+}
+function brk(key,title,list){
+  const cnt={}; list.forEach(x=>cnt[x.s]=(cnt[x.s]||0)+1);
+  const ks=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]),mx=Math.max(1,...ks.map(k=>cnt[k]));
+  return `<div class="rdp"><h3>${title}</h3><div class="mute" style="margin-bottom:8px">คลิกแถวเพื่อสลับว่านับเป็น “พร้อมรับงาน” หรือไม่ (✓ = นับ)</div>`+
+    (ks.map(k=>`<button type="button" class="rds ${OK[key].has(k)?'ok':''}" data-k="${key}" data-s="${esc(k)}"><span>${OK[key].has(k)?'✓ ':''}${esc(k)}</span><span class="t"><i style="width:${cnt[k]/mx*100}%"></i></span><b>${cnt[k]}</b></button>`).join('')||'<div class="empty">ยังไม่มีข้อมูลของวันนี้ในชีต</div>')+'</div>';
+}
+function draw(){
+  const dTh=new Date().toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'long',year:'numeric'});
+  $('rd-note').innerHTML=(R.err?`<div class="note" style="margin:0 0 12px">โหลดชีตวันทำงาน/สถานะรถไม่สำเร็จ: ${esc(R.err)}</div>`:'')+
+    (demo?'<div class="note" style="margin:0 0 12px">ส่วนชั่วโมงขับรถกำลังแสดงข้อมูลตัวอย่าง (ดึงชีต DFC ไม่ได้)</div>':'')+
+    `<p class="sub" style="margin:0 0 14px">ข้อมูลของวันนี้ ${dTh}${R.at?' · ชีตวันทำงานอัปเดต '+R.at:''}</p>`;
+  $('rd-kpi').innerHTML=kp('พนักงานขับรถที่พร้อมรับงานวันนี้',R.d,'d','คน')+kp('รถที่พร้อมรับงานวันนี้',R.v,'v','คัน');
+  $('rd-brk').innerHTML=brk('d','พนักงานขับรถ แยกตามสถานะวันนี้',R.d)+brk('v','รถ (หัว) แยกตามสถานะวันนี้',R.v);
+  drawHours();
+}
+let gKey='';
+function drawHours(){
+  if(view!=='ready') return;
+  const gs=[...new Set(DATA.map(v=>v.group).filter(Boolean))].sort(), k=gs.join('|');
+  if(k!==gKey){ const c=$('rd-g').value; gKey=k; $('rd-g').innerHTML='<option value="">ทั้งหมด</option>'+gs.map(g=>`<option>${esc(g)}</option>`).join(''); $('rd-g').value=gs.includes(c)?c:''; }
+  const g=$('rd-g').value,q=$('rd-q').value.trim().toLowerCase(),lim=+$('rd-n').value,only=$('rd-s').value==='in',so=$('rd-o').value;
+  const L=DATA.filter(v=>v.driver&&v.daily!=null&&(!only||v.status!=='card_out')&&(!g||v.group===g)&&(!q||[v.driver,v.plate,v.card].join(' ').toLowerCase().includes(q)));
+  L.sort(so==='name'?(a,b)=>a.driver.localeCompare(b.driver,'th'):so==='most'?(a,b)=>a.daily-b.daily:(a,b)=>b.daily-a.daily);
+  $('rd-cnt').textContent=`แสดง ${Math.min(lim,L.length)} จาก ${L.length} คน`;
+  $('rd-list').innerHTML=L.length?L.slice(0,lim).map(v=>{
+    const p=v.daily/LIMIT_DAY_H,rem=LIMIT_DAY_H-v.daily;
+    return `<div class="rdr"><div><div class="plate">${esc(v.driver)}</div><div class="mute">${esc(v.plate)}${v.group?' · '+esc(v.group):''}${v.status==='card_out'?' · ถอดบัตร/พัก':''}</div></div>
+      <div class="rdt"><i style="width:${Math.min(p,1)*100}%;background:${color(p)}"></i></div>
+      <div class="tx"><b>ขับแล้ว ${fmtH(v.daily)}</b><br><span style="${rem<=0?'color:var(--bad);font-weight:600':'color:var(--mute)'}">${rem<=0?'เกินแล้ว '+fmtH(-rem):'เหลือ '+fmtH(rem)}</span></div></div>`;
+  }).join(''):'<div class="empty">ไม่พบรายการตามเงื่อนไขที่เลือก</div>';
+}
+$('rd-brk').onclick=e=>{const b=e.target.closest('.rds'); if(!b) return; const s=OK[b.dataset.k]; s.has(b.dataset.s)?s.delete(b.dataset.s):s.add(b.dataset.s); save(); draw();};
+['rd-g','rd-n','rd-o','rd-s'].forEach(i=>$(i).onchange=drawHours); $('rd-q').oninput=drawHours;
+readyRender=drawHours; readyShow=()=>{ loadSheets(); drawHours(); };
+setInterval(()=>{ if(view==='ready') loadSheets(); },60000);
 })();
 
 /* ===== เมนู / สลับหน้า ===== */
 const VIEWS={
   hours:["Drivers Hours Realtime","สถานะการรูดบัตรแบบเรียลไทม์ · ขับต่อเนื่อง 4 ชม. · สะสมต่อรอบ 10 ชม."],
   drivers:["วันทำงานพนักงานขับรถ","ตารางวันทำงานของพนักงานขับรถรายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"],
-  vehicles:["สถานะรถ","สถานะหัว/หางรถรายวัน รายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"]};
+  vehicles:["สถานะรถ","สถานะหัว/หางรถรายวัน รายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"],
+  ready:["Ready","สรุปความพร้อมรับงานวันนี้ · พนักงานขับรถ · รถ · ชั่วโมงขับสะสม"]};
 function showView(v){
   if(!VIEWS[v]) v="hours";
   view=v; closeDrawer();
-  const h=v==="hours";
-  $("view-fatigue").hidden=!h; $("view-work").hidden=h;
-  $("stamp").style.display=h?"":"none";
+  const h=v==="hours", r=v==="ready";
+  $("view-fatigue").hidden=!h; $("view-work").hidden=h||r; $("view-ready").hidden=!r;
+  $("stamp").style.display=(h||r)?"":"none";
   document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   $("ttl").textContent=VIEWS[v][0]; $("sub").textContent=VIEWS[v][1];
   document.title="Team Operation Transports · "+VIEWS[v][0];
-  if(h) load(); else workShow(v==="vehicles"?"v":"d");
+  if(h) load(); else if(r){ load(); readyShow(); } else workShow(v==="vehicles"?"v":"d");
 }
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{ location.hash=b.dataset.v; });
 window.addEventListener("hashchange",()=>showView(location.hash.slice(1)));
