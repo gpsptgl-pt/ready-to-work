@@ -136,13 +136,20 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
 .rdk small{color:var(--mute);display:block}.rdk strong{font-size:34px;line-height:1.25}.rdk strong span{font-size:16px;color:var(--mute);font-weight:500}
 .rdk .pg{min-width:0;margin:8px 0 6px}
 .rdp h3{margin:0 0 4px;font-size:15px}
-.rds{display:grid;grid-template-columns:120px 1fr 46px;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:5px 6px;cursor:pointer;border-radius:8px}
+.rds{display:grid;grid-template-columns:110px 1fr 46px;gap:10px;align-items:center;flex:1;min-width:0;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:5px 6px;cursor:pointer;border-radius:8px}
 .rds:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .rds .t{height:18px;border-radius:6px;background:var(--track);overflow:hidden}
 .rds .t i{display:block;height:100%;border-radius:6px;background:var(--mute);opacity:.55}
 .rds.ok .t i{background:var(--ok);opacity:1}.rds b{text-align:right}
 .rdr{display:grid;grid-template-columns:minmax(180px,270px) 1fr 180px;gap:14px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line)}
 .rdr:last-child{border-bottom:0}
+.rdw{display:flex;gap:6px;align-items:center}
+.rdchk{width:24px;height:24px;flex:none;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:transparent;cursor:pointer;padding:0;font-size:13px}
+.rdchk.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.rds.sel{outline:2px solid var(--accent)}
+.rdr[data-p]{cursor:pointer}.rdr[data-p]:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+#rd-det{margin-bottom:18px}#rd-det tr[data-p]{cursor:pointer}#rd-det tr[data-p]:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+#rd-det table{min-width:760px}
 .rdt{height:14px;border-radius:99px;background:var(--track);overflow:hidden}.rdt i{display:block;height:100%;border-radius:99px}
 .rdr .tx{text-align:right;font-size:13px}
 @media (max-width:760px){.rdr{grid-template-columns:1fr}.rdr .tx{text-align:left}}
@@ -212,6 +219,13 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
     <div id="rd-note"></div>
     <section class="cards" id="rd-kpi" aria-label="สรุปความพร้อม"></section>
     <section class="rd-grid" id="rd-brk"></section>
+    <section class="panel" id="rd-det" hidden>
+      <div class="bar"><div><b id="rd-dt"></b><div class="mute" id="rd-dc"></div></div><div class="sp"></div>
+        <div><label for="rd-dq">ค้นหาในรายการ</label><input id="rd-dq" placeholder="ชื่อ / รหัส / ทะเบียน"></div>
+        <button class="b" id="rd-dx" type="button">ปิด ✕</button></div>
+      <div class="scroll"><table><thead id="rd-dh"></thead><tbody id="rd-db"></tbody></table></div>
+      <div id="rd-dm" style="padding:12px 18px"></div>
+    </section>
     <section class="panel">
       <div style="padding:16px 18px 0"><h3 style="margin:0;font-size:15px">ชั่วโมงขับสะสมต่อรอบ · ขับแล้ว / เหลือ (เกณฑ์ 10 ชม.)</h3><div class="mute" id="rd-cnt"></div></div>
       <div class="bar">
@@ -658,8 +672,8 @@ setInterval(()=>{if(view!=='hours'&&view!=='ready')load()},60000);
 (function(){
 const PUB='https://docs.google.com/spreadsheets/d/e/2PACX-1vRPhCajGPyIbvVYJGQXRnxORV4BLUiXVzR3x2pfGrYOCjJsXp50moGY9ovESONqF7zntJnGreMsSdKh/pub?gid=';
 const SRC={d:PUB+'1028042234&single=true&output=csv',v:PUB+'109601990&single=true&output=csv'};
-const FD={date:'วันที่',key:'รหัสคน',status:'สถานะ',time:'เวลาบันทึก'};
-const FV={date:'วันที่',key:'เบอร์รถ',status:'สถานะหัว',time:'เวลาบันทึก'};
+const FD={date:'วันที่',key:'รหัสคน',status:'สถานะ',time:'เวลาบันทึก',label:'ชื่อ',sub:'เบอร์รถ',note:'หมายเหตุ',by:'ผู้บันทึก'};
+const FV={date:'วันที่',key:'เบอร์รถ',status:'สถานะหัว',time:'เวลาบันทึก',label:'ทะเบียนหัว',sub:'ทะเบียนหาง',note:'หมายเหตุหัว',tail:'สถานะหาง',tailNote:'หมายเหตุหาง',by:'ผู้บันทึก'};
 /* สถานะที่นับเป็น "พร้อมรับงาน" ตั้งต้น — คลิกแถวสถานะในหน้าเว็บเพื่อสลับได้ (จำไว้ในเบราว์เซอร์) */
 const OK={d:new Set(['W','WH','ปฏิบัติงาน']),v:new Set(['ปฏิบัติงาน','W','จอด'])};
 try{const x=JSON.parse(localStorage.getItem('rd-ok')||'null');if(x){OK.d=new Set(x.d);OK.v=new Set(x.v);}}catch(e){}
@@ -670,14 +684,14 @@ const nd=s=>{s=(s||'').trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m
  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m){let y=+m[3];if(y>2400)y-=543;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}return ''};
 function pick(txt,F){
   const a=parseCSV(txt).filter(r=>r.some(x=>x.trim()));if(a.length<2)return [];
-  const h=a[0].map(x=>x.trim()),ix=k=>h.indexOf(F[k]);
+  const h=a[0].map(x=>x.trim()),ix=k=>F[k]?h.indexOf(F[k]):-1,g=(r,k)=>ix(k)>=0?(r[ix(k)]||'').trim():'';
   for(const k of ['date','key','status']) if(ix(k)<0) throw new Error('ไม่พบคอลัมน์ “'+F[k]+'”');
   const day=today(),m=new Map();
   a.slice(1).forEach(r=>{
     if(nd(r[ix('date')])!==day) return;
-    const k=(r[ix('key')]||'').trim(),s=(r[ix('status')]||'').trim(); if(!k||!s) return;
-    const t=ix('time')>=0?(r[ix('time')]||''):'', o=m.get(k);
-    if(!o||t>=o.t) m.set(k,{k,s,t});
+    const k=g(r,'key'),s=g(r,'status'); if(!k||!s) return;
+    const t=g(r,'time'),o=m.get(k);
+    if(!o||t>=o.t) m.set(k,{k,s,t,label:g(r,'label'),sub:g(r,'sub'),note:g(r,'note'),by:g(r,'by'),tail:g(r,'tail'),tn:g(r,'tailNote')});
   });
   return [...m.values()];
 }
@@ -697,8 +711,9 @@ function kp(label,list,key,unit){
 function brk(key,title,list){
   const cnt={}; list.forEach(x=>cnt[x.s]=(cnt[x.s]||0)+1);
   const ks=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]),mx=Math.max(1,...ks.map(k=>cnt[k]));
-  return `<div class="rdp"><h3>${title}</h3><div class="mute" style="margin-bottom:8px">คลิกแถวเพื่อสลับว่านับเป็น “พร้อมรับงาน” หรือไม่ (✓ = นับ)</div>`+
-    (ks.map(k=>`<button type="button" class="rds ${OK[key].has(k)?'ok':''}" data-k="${key}" data-s="${esc(k)}"><span>${OK[key].has(k)?'✓ ':''}${esc(k)}</span><span class="t"><i style="width:${cnt[k]/mx*100}%"></i></span><b>${cnt[k]}</b></button>`).join('')||'<div class="empty">ยังไม่มีข้อมูลของวันนี้ในชีต</div>')+'</div>';
+  return `<div class="rdp"><h3>${title}</h3><div class="mute" style="margin-bottom:8px">คลิกแถวเพื่อดูรายละเอียดและตำแหน่ง · ช่อง ✓ ด้านซ้าย = นับเป็น “พร้อมรับงาน”</div>`+
+    (ks.map(k=>{const on=OK[key].has(k),sel=Sel&&Sel.k===key&&Sel.s===k;
+      return `<div class="rdw"><button type="button" class="rdchk ${on?'on':''}" data-k="${key}" data-s="${esc(k)}" aria-pressed="${on}" aria-label="นับ ${esc(k)} เป็นพร้อมรับงาน">✓</button><button type="button" class="rds ${on?'ok':''} ${sel?'sel':''}" data-k="${key}" data-s="${esc(k)}"><span>${esc(k)}</span><span class="t"><i style="width:${cnt[k]/mx*100}%"></i></span><b>${cnt[k]}</b></button></div>`;}).join('')||'<div class="empty">ยังไม่มีข้อมูลของวันนี้ในชีต</div>')+'</div>';
 }
 function draw(){
   const dTh=new Date().toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'long',year:'numeric'});
@@ -707,7 +722,52 @@ function draw(){
     `<p class="sub" style="margin:0 0 14px">ข้อมูลของวันนี้ ${dTh}${R.at?' · ชีตวันทำงานอัปเดต '+R.at:''}</p>`;
   $('rd-kpi').innerHTML=kp('พนักงานขับรถที่พร้อมรับงานวันนี้',R.d,'d','คน')+kp('รถที่พร้อมรับงานวันนี้',R.v,'v','คัน');
   $('rd-brk').innerHTML=brk('d','พนักงานขับรถ แยกตามสถานะวันนี้',R.d)+brk('v','รถ (หัว) แยกตามสถานะวันนี้',R.v);
-  drawHours();
+  drawHours(); drawDetail();
+}
+let Sel=null,dlim=50;
+const nP=x=>String(x||'').replace(/[\s\-]+/g,'').toUpperCase();
+const nN=x=>String(x||'').replace(/\s+/g,'').replace(/^(นางสาว|น\.ส\.|นาย|นาง|ด\.ช\.|ด\.ญ\.)/,'');
+const noOf=x=>{const m=String(x||'').match(/(\d+)/);return m?String(+m[1]):'';};
+function index(){
+  const P=new Map(),N=new Map(),D=new Map();
+  DATA.forEach(v=>{
+    P.set(nP(v.plate),v); const m=String(v.plate).match(/\(([^)]+)\)/); if(m) P.set(nP(m[1]),v);
+    const n=String(v.plate).match(/^\s*No\.?\s*(\d+)/i); if(n) N.set(String(+n[1]),v);
+    if(v.driver) D.set(nN(v.driver),v);
+  });
+  return {P,N,D};
+}
+const mVeh=(x,ix)=>ix.P.get(nP(x.label))||(noOf(x.k)&&ix.N.get(noOf(x.k)))||null;
+const mDrv=(x,ix)=>ix.D.get(nN(x.label))||null;
+const hasPos=m=>m&&m.lat!=null&&m.lon!=null&&(m.lat||m.lon);
+function dfcCell(m,isD){
+  if(!m) return '<span class="mute">ไม่พบใน DFC</span>';
+  const [lb,cl]=LABEL[m.status]||[m.status||'ปกติ','b-ok'];
+  return `<div class="plate">${isD?esc(m.plate):(esc(m.driver)||'<span class="mute">ไม่ระบุผู้ขับ</span>')}</div><span class="badge ${cl}">${esc(lb)}</span>${m.speed!=null?` <span class="mute">${m.speed} กม./ชม.</span>`:''}`;
+}
+function posCell(m){
+  if(!m) return '<span class="mute">-</span>';
+  if(!hasPos(m)) return '<span class="mute">ไม่มีพิกัด</span>';
+  const area=GEO[geoKey(m.lat,m.lon)];
+  return `${area?'<div>'+esc(area)+'</div>':''}<a class="lnk" style="margin:0" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${m.lat},${m.lon}">📍 ดูตำแหน่ง</a>
+    <div class="mute">GPS ${esc(short(m.gps))}${isStale(m)?' <b style="color:var(--bad)">· หยุดส่ง</b>':''}</div>`;
+}
+function drawDetail(){
+  const box=$('rd-det'); if(view!=='ready'||!Sel){ box.hidden=true; return; }
+  box.hidden=false;
+  const isD=Sel.k==='d',list=R[Sel.k].filter(x=>x.s===Sel.s),ix=index(),q=$('rd-dq').value.trim().toLowerCase(),on=OK[Sel.k].has(Sel.s);
+  const rows=list.map(x=>({x,m:isD?mDrv(x,ix):mVeh(x,ix)})).filter(({x,m})=>!q||[x.k,x.label,x.sub,x.note,x.by,m&&m.plate,m&&m.driver].join(' ').toLowerCase().includes(q));
+  $('rd-dt').textContent=(isD?'พนักงานขับรถ':'รถ (หัว)')+' · สถานะ '+Sel.s+(on?' (นับเป็นพร้อมรับงาน)':'');
+  $('rd-dc').textContent=`${rows.length} จาก ${list.length} ${isD?'คน':'คัน'} · พบใน DFC ${rows.filter(r=>r.m).length} · คลิกแถวที่พบใน DFC เพื่อดูรายละเอียดเต็มและตำแหน่งปัจจุบัน`;
+  $('rd-dh').innerHTML=`<tr><th>${isD?'พนักงาน':'รถ'}</th><th>สถานะ / หมายเหตุ</th><th>${isD?'รถที่ขับ (DFC)':'คนขับ (DFC)'}</th><th>ตำแหน่งล่าสุด</th></tr>`;
+  $('rd-db').innerHTML=rows.slice(0,dlim).map(({x,m})=>{
+    const who=isD?`<div class="plate">${esc(x.label||x.k)}</div><div class="mute">รหัส ${esc(x.k)}${x.sub?' · '+esc(x.sub):''}</div>`
+      :`<div class="plate">เบอร์ ${esc(x.k)}</div><div class="mute">หัว ${esc(x.label)||'-'}${x.sub?' · หาง '+esc(x.sub):''}</div>`;
+    const st=`<span class="badge ${on?'b-ok':'b-out'}">${esc(x.s)}</span>`+(!isD&&x.tail&&x.tail!==x.s?` <span class="badge b-dev">หาง: ${esc(x.tail)}</span>`:'')+
+      (x.note?`<div class="mute">${esc(x.note)}${!isD&&x.tn?' · หาง: '+esc(x.tn):''}</div>`:'')+(x.by?`<div class="mute">บันทึกโดย ${esc(x.by)}</div>`:'');
+    return `<tr${m?` data-p="${esc(m.plate)}" tabindex="0"`:''}><td>${who}</td><td>${st}</td><td>${dfcCell(m,isD)}</td><td>${posCell(m)}</td></tr>`;
+  }).join('')||'<tr><td colspan="4" class="empty">ไม่พบรายการ</td></tr>';
+  $('rd-dm').innerHTML=rows.length>dlim?`<button class="b" id="rd-more" type="button">แสดงเพิ่ม (อีก ${rows.length-dlim} รายการ)</button>`:'';
 }
 let gKey='';
 function drawHours(){
@@ -720,14 +780,27 @@ function drawHours(){
   $('rd-cnt').textContent=`แสดง ${Math.min(lim,L.length)} จาก ${L.length} คน`;
   $('rd-list').innerHTML=L.length?L.slice(0,lim).map(v=>{
     const p=v.daily/LIMIT_DAY_H,rem=LIMIT_DAY_H-v.daily;
-    return `<div class="rdr"><div><div class="plate">${esc(v.driver)}</div><div class="mute">${esc(v.plate)}${v.group?' · '+esc(v.group):''}${v.status==='card_out'?' · ถอดบัตร/พัก':''}</div></div>
+    return `<div class="rdr" data-p="${esc(v.plate)}" tabindex="0"><div><div class="plate">${esc(v.driver)}</div><div class="mute">${esc(v.plate)}${v.group?' · '+esc(v.group):''}${v.status==='card_out'?' · ถอดบัตร/พัก':''}</div>${hasPos(v)?`<a class="lnk" style="margin:2px 0 0;font-size:12px" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">📍 ดูตำแหน่ง</a>`:''}</div>
       <div class="rdt"><i style="width:${Math.min(p,1)*100}%;background:${color(p)}"></i></div>
       <div class="tx"><b>ขับแล้ว ${fmtH(v.daily)}</b><br><span style="${rem<=0?'color:var(--bad);font-weight:600':'color:var(--mute)'}">${rem<=0?'เกินแล้ว '+fmtH(-rem):'เหลือ '+fmtH(rem)}</span></div></div>`;
   }).join(''):'<div class="empty">ไม่พบรายการตามเงื่อนไขที่เลือก</div>';
 }
-$('rd-brk').onclick=e=>{const b=e.target.closest('.rds'); if(!b) return; const s=OK[b.dataset.k]; s.has(b.dataset.s)?s.delete(b.dataset.s):s.add(b.dataset.s); save(); draw();};
+$('rd-brk').onclick=e=>{
+  const c=e.target.closest('.rdchk');
+  if(c){ const t=OK[c.dataset.k]; t.has(c.dataset.s)?t.delete(c.dataset.s):t.add(c.dataset.s); save(); draw(); return; }
+  const b=e.target.closest('.rds'); if(!b) return;
+  const k=b.dataset.k,st=b.dataset.s;
+  Sel=(Sel&&Sel.k===k&&Sel.s===st)?null:{k,s:st}; dlim=50; $('rd-dq').value=''; draw();
+  if(Sel) $('rd-det').scrollIntoView({block:'nearest'});
+};
+const openRow=e=>{ if(e.target.closest('a')) return; const r=e.target.closest('[data-p]'); if(r) openDrawer(r.dataset.p); };
+$('rd-list').onclick=openRow; $('rd-db').onclick=openRow;
+[$('rd-list'),$('rd-db')].forEach(el=>el.onkeydown=e=>{ if(e.key==='Enter') openRow(e); });
+$('rd-dq').oninput=()=>{dlim=50;drawDetail();};
+$('rd-dx').onclick=()=>{Sel=null;draw();};
+$('rd-dm').onclick=e=>{ if(e.target.id==='rd-more'){dlim+=100;drawDetail();} };
 ['rd-g','rd-n','rd-o','rd-s'].forEach(i=>$(i).onchange=drawHours); $('rd-q').oninput=drawHours;
-readyRender=drawHours; readyShow=()=>{ loadSheets(); drawHours(); };
+readyRender=()=>{drawHours();drawDetail();}; readyShow=()=>{ loadSheets(); drawHours(); };
 setInterval(()=>{ if(view==='ready') loadSheets(); },60000);
 })();
 
