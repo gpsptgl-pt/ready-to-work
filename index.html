@@ -106,6 +106,8 @@ tr:last-child td{border-bottom:0}
 .tb.old{opacity:.4}
 .tt{position:absolute;top:0;height:100px;border-left:2px solid #2b9bd6;z-index:2}
 .tt span{position:absolute;bottom:2px;left:4px;background:var(--card);color:#2b9bd6;font-size:11px;font-weight:600;padding:0 5px;border:1px solid #2b9bd6;border-radius:4px;white-space:nowrap}
+.hrsTabs{display:flex;gap:8px;margin:0 0 12px}
+#drvFrame{width:100%;min-height:640px;border:0;border-radius:14px;display:block;background:transparent}
 .how{margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 16px}
 .how summary{cursor:pointer;font-weight:600}
 .how ol{margin:10px 0 4px;padding-left:22px}.how li{margin:6px 0}.how li small{display:block;color:var(--mute)}
@@ -194,6 +196,9 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
         <small>ขับได้อีก = เหลืออีกเท่าไหร่</small></li>
       <li><b>ขับต่อเนื่อง</b> = ขับติดกันไม่เกิน <b>4 ชม.</b> แล้วพักอย่างน้อย <b>30 นาที</b> (กรมขนส่ง)</li>
     </ol></details>
+  <div class="hrsTabs" id="hrsTabs"><button class="b pri" type="button" data-t="trip">แบบทริป (Realtime)</button><button class="b" type="button" data-t="old">แบบรายคัน (เดิม)</button></div>
+  <iframe id="drvFrame" title="ชั่วโมงขับ พขร. แบบทริป" hidden></iframe>
+  <div id="hrsOld" hidden>
   <section class="cards" id="cards" aria-label="สรุปสถานะ"></section>
 
   <section class="panel">
@@ -220,6 +225,7 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
       </table>
     </div>
   </section>
+  </div>
   </div>
 
   <div id="view-work" hidden>
@@ -882,6 +888,17 @@ const VIEWS={
   drivers:["วันทำงานพนักงานขับรถ","ตารางวันทำงานของพนักงานขับรถรายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"],
   vehicles:["สถานะรถ","สถานะหัว/หางรถรายวัน รายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"],
   ready:["Ready","สรุปความพร้อมรับงานวันนี้ · พนักงานขับรถ · รถ · ชั่วโมงขับสะสม"]};
+let hrsT="trip";
+function hrsTab(t){
+  hrsT=t; $("hrsOld").hidden=t!=="old"; $("drvFrame").hidden=t!=="trip";
+  document.querySelectorAll("#hrsTabs button").forEach(b=>b.classList.toggle("pri",b.dataset.t===t));
+  const f=$("drvFrame"); if(t==="trip"&&!f.getAttribute("src")) f.src="drivers-hours.html";
+}
+$("hrsTabs").onclick=e=>{ const b=e.target.closest("button[data-t]"); if(b) hrsTab(b.dataset.t); };
+$("drvFrame").addEventListener("load",()=>{   // ปรับความสูงกรอบตามเนื้อหา (ไฟล์เดียวกับเว็บ จึงอ่านได้)
+  try{ const f=$("drvFrame"), d=f.contentDocument, fit=()=>{ f.style.height=Math.max(640,Math.ceil(d.body.getBoundingClientRect().height)+24)+"px"; };
+    fit(); new ResizeObserver(fit).observe(d.body); }catch(e){}
+});
 function showView(v){
   if(!VIEWS[v]) v="hours";
   view=v; closeDrawer();
@@ -891,7 +908,7 @@ function showView(v){
   document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   $("ttl").textContent=VIEWS[v][0]; $("sub").textContent=VIEWS[v][1];
   document.title="Team Operation Transports · "+VIEWS[v][0];
-  if(h) load(); else if(r){ load(); readyShow(); } else workShow(v==="vehicles"?"v":"d");
+  if(h){ load(); hrsTab(hrsT); } else if(r){ load(); readyShow(); } else workShow(v==="vehicles"?"v":"d");
 }
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{ location.hash=b.dataset.v; });
 window.addEventListener("hashchange",()=>showView(location.hash.slice(1)));
