@@ -791,7 +791,7 @@ $('rd-brk').onclick=e=>{
   const b=e.target.closest('.rds'); if(!b) return;
   const k=b.dataset.k,st=b.dataset.s;
   Sel=(Sel&&Sel.k===k&&Sel.s===st)?null:{k,s:st}; dlim=50; $('rd-dq').value=''; draw();
-  if(Sel) $('rd-det').scrollIntoView({block:'nearest'});
+  if(Sel) $('rd-det').scrollIntoView({block:'start',behavior:'smooth'});
 };
 const openRow=e=>{ if(e.target.closest('a')) return; const r=e.target.closest('[data-p]'); if(r) openDrawer(r.dataset.p); };
 $('rd-list').onclick=openRow; $('rd-db').onclick=openRow;
