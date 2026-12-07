@@ -753,6 +753,9 @@ function posCell(m){
     <div class="mute">GPS ${esc(short(m.gps))}${isStale(m)?' <b style="color:var(--bad)">· หยุดส่ง</b>':''}</div>`;
 }
 function drawDetail(){
+  try{ drawDetail_(); }catch(e){ console.error(e); if(Sel){ $('rd-det').hidden=false; $('rd-dt').textContent='แสดงรายละเอียดไม่สำเร็จ'; $('rd-dc').textContent='ข้อผิดพลาด: '+(e&&e.message||e); } }
+}
+function drawDetail_(){
   const box=$('rd-det'); if(view!=='ready'||!Sel){ box.hidden=true; return; }
   box.hidden=false;
   const isD=Sel.k==='d',list=R[Sel.k].filter(x=>x.s===Sel.s),ix=index(),q=$('rd-dq').value.trim().toLowerCase(),on=OK[Sel.k].has(Sel.s);
@@ -785,7 +788,8 @@ function drawHours(){
       <div class="tx"><b>ขับแล้ว ${fmtH(v.daily)}</b><br><span style="${rem<=0?'color:var(--bad);font-weight:600':'color:var(--mute)'}">${rem<=0?'เกินแล้ว '+fmtH(-rem):'เหลือ '+fmtH(rem)}</span></div></div>`;
   }).join(''):'<div class="empty">ไม่พบรายการตามเงื่อนไขที่เลือก</div>';
 }
-$('rd-brk').onclick=e=>{
+$('rd-brk').onclick=e=>{ try{ rdClick(e); }catch(err){ console.error(err); $('rd-note').innerHTML='<div class="note" style="margin:0 0 12px">เกิดข้อผิดพลาด: '+esc(err.message||err)+'</div>'; } };
+const rdClick=e=>{
   const c=e.target.closest('.rdchk');
   if(c){ const t=OK[c.dataset.k]; t.has(c.dataset.s)?t.delete(c.dataset.s):t.add(c.dataset.s); save(); draw(); return; }
   const b=e.target.closest('.rds'); if(!b) return;
