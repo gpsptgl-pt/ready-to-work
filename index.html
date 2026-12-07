@@ -463,11 +463,12 @@ function tlParse(txt){
   const rows=parseCSV(txt), h=(rows[0]||[]).map(x=>x.trim());
   const ip=h.indexOf("ทะเบียน"), it=h.indexOf("ประเภท"), is=h.indexOf("เริ่ม"), ie=h.indexOf("สิ้นสุด");
   if([ip,it,is,ie].some(i=>i<0)) throw 0;
+  const ia=h.indexOf("สถานที่เริ่ม"), ib=h.indexOf("สถานที่จบ");
   const m={};
   rows.slice(1).forEach(r=>{
-    const a=ts((r[is]||"").trim()), b=(r[ie]||"").trim()?ts(r[ie].trim()):Date.now();   // สิ้นสุดว่าง = ยังไม่จบ วาดถึงตอนนี้
+    const a=ts((r[is]||"").trim()), open=!(r[ie]||"").trim(), b=open?Date.now():ts(r[ie].trim());   // สิ้นสุดว่าง = ยังไม่จบ วาดถึงตอนนี้
     if(!(r[ip]||"").trim()||isNaN(a)||isNaN(b)) return;
-    (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":"r",a,b});
+    (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":"r",a,b,open,pa:ia>=0?(r[ia]||"").trim():"",pb:ib>=0?(r[ib]||"").trim():""});
   });
   Object.values(m).forEach(l=>l.sort((x,y)=>x.a-y.a)); return m;
 }
@@ -485,11 +486,11 @@ function tlFill(list){
   s.forEach(g=>{
     const p=o[o.length-1];
     if(p&&p.k!=="u"&&g.k!=="u"){
-      if(p.k==="r"&&g.k==="r"){ p.b=Math.max(p.b,g.b); return; }
+      if(p.k==="r"&&g.k==="r"){ if(g.b>=p.b){ p.b=g.b; p.pb=g.pb||p.pb; p.open=g.open; } return; }
       if(g.a-p.b>6e4){
-        if(g.k==="r"){ g.a=p.b; g.inf=true; }
-        else if(p.k==="r"){ p.b=g.a; p.inf=true; }
-        else o.push({k:"r",a:p.b,b:g.a,inf:true});
+        if(g.k==="r"){ g.a=p.b; g.pa=g.pa||p.pb; g.inf=true; }
+        else if(p.k==="r"){ p.b=g.a; p.pb=p.pb||g.pa; p.inf=true; }
+        else o.push({k:"r",a:p.b,b:g.a,inf:true,pa:p.pb,pb:g.pa});
       }
     }
     o.push(g);
@@ -582,6 +583,9 @@ function tlSection(v){
   const t0=Math.max(Math.min(...segs.map(x=>x.a)),now-72*HR), t1=Math.max(now,...segs.map(x=>x.b))+2*HR;
   const s0=Math.floor((t0+7*HR)/HR)*HR-7*HR, X=t=>(t-s0)/HR*pxh, W=Math.ceil(X(t1));
   const step=z>=2?1:z>=1?2:4, p2=n=>String(n).padStart(2,"0");
+  const fdt=ms=>{const d=bk(ms);return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth()+1)}/${d.getUTCFullYear()+543} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} น.`;};
+  const NP="ไม่มีข้อมูลสถานที่";
+  const tipOf=(g,name)=>esc(`${name} ${durTxt(g.b-g.a)}\nเริ่ม ${fdt(g.a)} · ${g.pa||NP}\n`+(g.open?`ถึงตอนนี้ ${fdt(g.b)} · ${v.loc||NP}`:`จบ ${fdt(g.b)} · ${g.pb||NP}`)+(g.inf?"\n(คำนวณจากช่วงที่ไม่มีรอบรูดบัตร)":""));
   let ticks="";
   for(let t=s0;t<=t1;t+=HR){ const d=bk(t), h=d.getUTCHours(); if(h%step) continue;
     ticks+=h===0?`<div class="tk dt" style="left:${X(t)}px">${p2(d.getUTCDate())}/${p2(d.getUTCMonth()+1)}</div>`:`<div class="tk" style="left:${X(t)}px">${p2(h)}:00</div>`; }
@@ -596,17 +600,18 @@ function tlSection(v){
       const c0=cinfo.get(g)||0, okMs=Math.max(0,Math.min(dur,CONT_LIMIT-c0));
       if(c0+dur>CONT_LIMIT){   // ส่วนที่ขับติดกันเกิน 4 ชม. ระบายสีแดง
         const wOk=X(g.a+okMs)-l, wBad=Math.max(2,w-wOk);
-        if(okMs>0) blocks+=`<div class="tb d${oldOf(g)}" style="top:33px;left:${l}px;width:${wOk}px;border-radius:7px 0 0 7px" title="ขับ ${durTxt(okMs)}"></div>`;
-        blocks+=`<div class="tb d bad${oldOf(g)}" style="top:33px;left:${l+wOk}px;width:${wBad}px" title="ขับติดกันเกิน 4 ชม. อีก ${durTxt(dur-okMs)} (ขับช่วงนี้ ${durTxt(dur)})">${wBad>=40?durTxt(dur-okMs):""}</div>`;
+        if(okMs>0) blocks+=`<div class="tb d${oldOf(g)}" style="top:33px;left:${l}px;width:${wOk}px;border-radius:7px 0 0 7px" title="${tipOf(g,"ขับ")}"></div>`;
+        blocks+=`<div class="tb d bad${oldOf(g)}" style="top:33px;left:${l+wOk}px;width:${wBad}px" title="${tipOf(g,"ขับ · ติดกันเกิน 4 ชม. อีก "+durTxt(dur-okMs)+" · ช่วงนี้")}">${wBad>=40?durTxt(dur-okMs):""}</div>`;
         marks+=`<div class="tw" style="left:${X(g.a+okMs)-6}px" title="ขับต่อเนื่องครบ 4 ชม.">⚠</div>`;
-      }else blocks+=`<div class="tb d${oldOf(g)}" style="top:33px;left:${l}px;width:${w}px" title="ขับ ${durTxt(dur)}">${lbl}</div>`;
+      }else blocks+=`<div class="tb d${oldOf(g)}" style="top:33px;left:${l}px;width:${w}px" title="${tipOf(g,"ขับ")}">${lbl}</div>`;
     }else{
       const long=dur>=TRIP_BREAK, cl=long?"pre":m>=30?"rest":"short";
-      const tip="พัก "+durTxt(dur)+(long?" · ครบ 10 ชม. = จบทริป":"")+(g.inf?" · คำนวณจากช่วงที่ไม่มีรอบรูดบัตร":"");
+      const tip=tipOf(g,long?"พักก่อนทริป (ครบ 10 ชม. = จบทริป)":"พัก");
       blocks+=`<div class="tb ${cl}${oldOf(g)}" style="top:69px;left:${l}px;width:${w}px" title="${tip}">${cl==="short"?"":(long&&w>=140?"พักก่อนทริป "+durTxt(dur):lbl)}</div>`;
     }
   });
-  if(T.found&&T.start>=s0) marks+=`<div class="tt" style="left:${X(T.start)}px"><span>เริ่มทริป ${bk(T.start).toISOString().slice(11,16)}</span></div>`;
+  if(T.found&&T.start>=s0) {const f0=segs.slice(T.idx).find(x=>x.k==="d"), l0=[...segs].reverse().find(x=>x.k==="d"&&x.b>T.start);
+    marks+=`<div class="tt" style="left:${X(T.start)}px" title="${esc("เริ่มทริป "+fdt(T.start)+" · "+((f0&&f0.pa)||NP)+(l0?"\nล่าสุด/จบทริป "+fdt(l0.b)+" · "+(l0.open?(v.loc||NP):(l0.pb||NP)):""))}"><span>เริ่มทริป ${bk(T.start).toISOString().slice(11,16)}</span></div>`;}
   tlNowX=X(now);
   const z0=`<div class="tlz"><button class="b" id="tlm" type="button" aria-label="ซูมออก">−</button><b id="tlzl">${z}x</b><button class="b" id="tlp" type="button" aria-label="ซูมเข้า">+</button><button class="b" id="tlr0" type="button">รีเซ็ต</button></div>`;
   return `<div class="sec">Timeline</div>${cards}${note}${legend}${z0}
