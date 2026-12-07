@@ -103,6 +103,12 @@ tr:last-child td{border-bottom:0}
 .tu{position:absolute;top:28px;height:72px;background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mute) 20%,transparent) 6px 12px);color:var(--mute);font-size:11px;text-align:center;padding-top:28px;overflow:hidden;white-space:nowrap}
 .tnow{position:absolute;top:0;height:100px;border-left:2px dashed var(--bad);z-index:3}
 .tnow span{position:absolute;top:3px;left:4px;background:var(--card);color:var(--bad);font-size:11px;font-weight:600;padding:0 5px;border:1px solid var(--bad);border-radius:4px;white-space:nowrap}
+.tb.old{opacity:.4}
+.tt{position:absolute;top:0;height:100px;border-left:2px solid #2b9bd6;z-index:2}
+.tt span{position:absolute;bottom:2px;left:4px;background:var(--card);color:#2b9bd6;font-size:11px;font-weight:600;padding:0 5px;border:1px solid #2b9bd6;border-radius:4px;white-space:nowrap}
+.how{margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 16px}
+.how summary{cursor:pointer;font-weight:600}
+.how ol{margin:10px 0 4px;padding-left:22px}.how li{margin:6px 0}.how li small{display:block;color:var(--mute)}
 .tw{position:absolute;top:35px;color:#fff;font-size:12px;z-index:2;line-height:22px;text-shadow:0 0 3px #000}
 @media (prefers-reduced-motion:reduce){.dr{transition:none}}
 @media (max-width:760px){body{flex-direction:column}aside{width:100%;display:flex;gap:8px;align-items:center;padding:10px 14px;overflow-x:auto}
@@ -169,7 +175,7 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
   <div class="top">
     <div>
       <h1 id="ttl">Drivers Hours Realtime</h1>
-      <p class="sub" id="sub">สถานะการรูดบัตรแบบเรียลไทม์ · ขับต่อเนื่อง 4 ชม. · สะสมต่อรอบ 10 ชม.</p>
+      <p class="sub" id="sub">สถานะการรูดบัตรแบบเรียลไทม์ · ขับต่อเนื่อง 4 ชม. · ขับต่อทริป 10 ชม. (พัก ≥ 10 ชม. = ทริปใหม่)</p>
     </div>
     <div class="hd">
       <div class="clock"><b id="clkT">--:--:--</b><span id="clkD">&nbsp;</span></div>
@@ -179,6 +185,15 @@ aside b{margin:0 8px 0 0;white-space:nowrap}aside .grp{display:none}.nav{width:a
   </div>
 
   <div id="view-fatigue">
+  <details class="how" id="how"><summary>วิธีดู (สำหรับ พขร.)</summary>
+    <ol>
+      <li><b>ทริป</b> = ช่วงที่ขับต่อกัน · จอดพักครบ <b>10 ชม.</b> ขึ้นไป = จบทริป เริ่มทริปใหม่
+        <small>จอดรอโหลด/พักสั้นกว่า 10 ชม. ยังเป็นทริปเดิม</small></li>
+      <li><b>พักก่อนทริปนี้</b> = ก่อนออกทริปนี้ ได้พักมากี่ชั่วโมง (พักยาวครั้งล่าสุด)</li>
+      <li><b>ขับทริปนี้</b> = ทริปนี้ขับไปแล้วกี่ชั่วโมง (นับเฉพาะตอนรถวิ่ง) · <b>ห้ามเกิน 10 ชม.</b>
+        <small>ขับได้อีก = เหลืออีกเท่าไหร่</small></li>
+      <li><b>ขับต่อเนื่อง</b> = ขับติดกันไม่เกิน <b>4 ชม.</b> แล้วพักอย่างน้อย <b>30 นาที</b> (กรมขนส่ง)</li>
+    </ol></details>
   <section class="cards" id="cards" aria-label="สรุปสถานะ"></section>
 
   <section class="panel">
@@ -460,6 +475,34 @@ async function loadTL(){
   }catch(e){ TL={}; }
   if(openPlate) drawerRender();
 }
+const TRIP_BREAK=10*HR, CONT_LIMIT=4*HR, CONT_BREAK=30*6e4;
+let tlStat={tripH:null,chainMin:null};
+// เติมช่องว่างระหว่างช่วง: ไม่มีรอบรูดบัตร = ถอดบัตร = พัก, และรวมช่วงพักที่ติดกัน
+function tlFill(list){
+  const s=list.map(x=>({...x})).sort((x,y)=>x.a-y.a), o=[];
+  s.forEach(g=>{
+    const p=o[o.length-1];
+    if(p&&p.k!=="u"&&g.k!=="u"){
+      if(p.k==="r"&&g.k==="r"){ p.b=Math.max(p.b,g.b); return; }
+      if(g.a-p.b>6e4){
+        if(g.k==="r"){ g.a=p.b; g.inf=true; }
+        else if(p.k==="r"){ p.b=g.a; p.inf=true; }
+        else o.push({k:"r",a:p.b,b:g.a,inf:true});
+      }
+    }
+    o.push(g);
+  });
+  return o;
+}
+// ทริปปัจจุบัน = หลังช่วงพัก ≥ 10 ชม. ครั้งล่าสุด
+function tlTrip(segs){
+  for(let i=segs.length-1;i>=0;i--){
+    const g=segs[i];
+    if(g.k==="r"&&g.b-g.a>=TRIP_BREAK) return {found:true,start:g.b,pre:g.b-g.a,idx:i+1};
+  }
+  const f=segs.find(x=>x.k!=="u");
+  return {found:false,start:f?f.a:NaN,pre:null,idx:0};
+}
 function tlModel(v){
   const now=Date.now(), st=ts(v.start), cs=ts(v.cs), out=[];
   const hist=(TL&&TL[v.plate])||[];
@@ -470,7 +513,7 @@ function tlModel(v){
     const end=inserted?now:Math.min(now,cs+(v.csMin||0)*6e4);
     const hs=hist.filter(x=>x.a<pre0).map(x=>({k:x.k,a:x.a,b:Math.min(x.b,pre0)}));
     const cur=[];
-    if(rb>0) cur.push({k:"r",a:pre0,b:cs,p:!hs.length});
+    if(rb>0) cur.push({k:"r",a:pre0,b:cs});
     cur.push({k:"d",a:cs,b:Math.max(end,cs+6e4)});
     if(!inserted&&now-end>6e4) cur.push({k:"r",a:end,b:now});
     const known=hs.length?hs[0].a:pre0;
@@ -478,9 +521,9 @@ function tlModel(v){
     if(gap) out.push({k:"u",a:st,b:known});
     out.push(...hs,...cur);
     const full=hs.length>0&&!gap;
-    return {real:full,partial:!full,segs:out,rb:hs.length?0:rb};
+    return {real:full,partial:!full,segs:tlFill(out),rb:hs.length?0:rb};
   }
-  if(hist.length) return {real:true,segs:hist};
+  if(hist.length) return {real:true,segs:tlFill(hist)};
   const driving=v.status!=="card_out"&&v.cont>0;
   const dS=driving?now-v.cont*6e4:now;
   if(!isNaN(st)&&dS>st) out.push({k:"u",a:st,b:dS});
@@ -490,29 +533,46 @@ function tlModel(v){
 const durTxt=ms=>{const m=Math.round(ms/6e4);return m>=60?`${Math.floor(m/60)} ชม. ${m%60} น.`:`${m} น.`;};
 function tlSection(v){
   const M=tlModel(v), segs=M.segs, now=Date.now();
-  const dr=segs.filter(x=>x.k==="d"), rs=segs.filter(x=>x.k==="r");
-  let total,longest,between="-",pre="-",cnt="-";
-  if(M.real){
-    total=dr.reduce((t,x)=>t+x.b-x.a,0); longest=Math.max(0,...dr.map(x=>x.b-x.a));
-    const f=dr[0]; cnt=dr.length+" ช่วง";
-    if(f){ const pr=rs.filter(x=>x.b<=f.a+1000).reduce((t,x)=>t+x.b-x.a,0); pre=pr?durTxt(pr):"-";
-      between=durTxt(rs.filter(x=>x.a>=f.a-1000).reduce((t,x)=>t+x.b-x.a,0)); }
+  const T=tlTrip(segs);
+  // ใช้ผลคำนวณจากช่วงจริงเมื่อมีข้อมูลครบ หรือพบพัก ≥ 10 ชม. (รู้จุดเริ่มทริปแน่นอน)
+  const calc=M.real||T.found;
+  const inTrip=segs.slice(T.idx).filter(g=>!isNaN(T.start)?g.b>T.start-1:true);
+  const tdr=inTrip.filter(g=>g.k==="d"), trs=inTrip.filter(g=>g.k==="r");
+  // ขับต่อเนื่อง: ขับติดกัน นับต่อจนกว่าจะพัก ≥ 30 น.
+  let chain=0; const cinfo=new Map();
+  segs.forEach(g=>{
+    if(g.k==="d"){ cinfo.set(g,chain); chain+=g.b-g.a; }
+    else if(g.k==="u"||(g.k==="r"&&g.b-g.a>=CONT_BREAK)) chain=0;
+  });
+  let total,chainMs,between="-",pre="-",cnt="-",preNote="";
+  if(calc){
+    total=tdr.reduce((t,x)=>t+x.b-x.a,0);
+    if(!T.found) total=Math.max(total,(v.daily||0)*HR);
+    chainMs=chain;
+    cnt=tdr.length+" ช่วง";
+    between=trs.length?durTxt(trs.reduce((t,x)=>t+x.b-x.a,0)):"-";
+    if(T.found){ pre=durTxt(T.pre); preNote="พักยาวครั้งล่าสุด"; }
+    else preNote="ไม่พบพัก ≥ 10 ชม. ในข้อมูล";
   }else{
-    total=(v.daily||0)*HR; longest=(v.cont||0)*6e4;
-    if(M.partial) pre=M.rb?durTxt(M.rb):"-";
+    total=(v.daily||0)*HR; chainMs=(v.cont||0)*6e4;
+    if(M.partial&&M.rb) { pre=durTxt(M.rb); preNote="พักก่อนรอบล่าสุด"; }
   }
-  const over=Math.max(0,total-LIMIT_DAY_H*HR);
+  const over=Math.max(0,total-LIMIT_DAY_H*HR), left=LIMIT_DAY_H*HR-total, cOver=chainMs>CONT_LIMIT;
+  tlStat={tripH:total/HR,chainMin:chainMs/6e4};
+  const cLeft=CONT_LIMIT-chainMs;
   const cards=`<div class="tcs">
-    <div class="tc ${over?"bad":""}"><small>ขับแล้วทั้งทริป</small><strong>${durTxt(total)}</strong><em>จากที่ขับได้ ${LIMIT_DAY_H} ชม.</em></div>
-    <div class="tc"><small>เกินกำหนด</small><strong>${over?durTxt(over):"-"}</strong></div>
-    <div class="tc"><small>${M.real?"ขับต่อเนื่องนานสุด":"ขับต่อเนื่องปัจจุบัน"}</small><strong>${longest?durTxt(longest):"-"}</strong><em>เกณฑ์ 4 ชม.</em></div>
-    <div class="tc"><small>พักระหว่างทาง</small><strong>${between}</strong></div>
-    <div class="tc"><small>จำนวนช่วงขับ</small><strong>${cnt}</strong></div>
-    <div class="tc"><small>พักก่อนทริป</small><strong>${pre}</strong></div></div>`;
-  const legend=`<div class="tlg"><span><i style="background:#7dc4e8"></i>พักก่อนทริป</span><span><i style="background:#0f766e"></i>ขับ</span><span><i style="background:#cfeede;border:1px solid #9bd3b5"></i>พัก ≥ 30 น.</span><span><i style="background:#fff3d6;border:1px dashed #e0a010"></i>พักสั้น</span><span><i style="background:#d9441e"></i>ขับติดกันเกิน 4 ชม.</span><span><i style="background:repeating-linear-gradient(45deg,transparent 0 3px,#9aa 3px 6px)"></i>ไม่มีข้อมูลรายช่วง</span></div>`;
-  const note=M.real?"":M.partial
+    <div class="tc"><small>พักก่อนทริปนี้</small><strong>${pre}</strong><em>${preNote}</em></div>
+    <div class="tc ${over?"bad":""}"><small>ขับทริปนี้</small><strong>${durTxt(total)}</strong><em>ห้ามเกิน ${LIMIT_DAY_H} ชม.</em></div>
+    <div class="tc ${over?"bad":""}"><small>ขับได้อีก</small><strong>${over?"เกิน "+durTxt(over):durTxt(left)}</strong><em>จาก ${LIMIT_DAY_H} ชม./ทริป</em></div>
+    <div class="tc ${cOver?"bad":""}"><small>ขับต่อเนื่อง</small><strong>${durTxt(chainMs)}</strong><em>${cOver?"เกิน 4 ชม. ต้องพัก ≥ 30 น.":chainMs>0?"อีก "+durTxt(cLeft)+" ต้องพัก ≥ 30 น.":"เกณฑ์ 4 ชม."}</em></div>
+    <div class="tc"><small>พักระหว่างทริป</small><strong>${between}</strong></div>
+    <div class="tc"><small>จำนวนช่วงขับ</small><strong>${cnt}</strong></div></div>`;
+  const legend=`<div class="tlg"><span><i style="background:#7dc4e8"></i>พักก่อนทริป (≥ 10 ชม.)</span><span><i style="background:#0f766e"></i>ขับ</span><span><i style="background:#cfeede;border:1px solid #9bd3b5"></i>พัก 30 น. – 10 ชม. (ทริปเดิม)</span><span><i style="background:#fff3d6;border:1px dashed #e0a010"></i>พักสั้น &lt; 30 น. (ยังนับขับต่อเนื่อง)</span><span><i style="background:#d9441e"></i>ขับติดกันเกิน 4 ชม.</span><span><i style="background:repeating-linear-gradient(45deg,transparent 0 3px,#9aa 3px 6px)"></i>ไม่มีข้อมูลรายช่วง</span><span><i style="background:#0f766e;opacity:.4"></i>ทริปก่อนหน้า</span></div>`;
+  const hasInf=segs.some(x=>x.inf);
+  const note=(M.real?"":M.partial
     ?`<div class="note" style="margin:8px 0">แสดงรอบรูดบัตรล่าสุดจาก API v1 · ช่วงก่อนหน้านั้นยังไม่มีข้อมูลรายช่วง (รอประวัติจาก Mappoint / แท็บ DFC_TIMELINE)</div>`
-    :`<div class="note" style="margin:8px 0">ชีตยังไม่มีข้อมูลรายช่วงขับ/พักของรถคันนี้ (แท็บ DFC_TIMELINE) — แสดงเฉพาะช่วงขับต่อเนื่องปัจจุบันและเวลาเริ่มรอบสะสม</div>`;
+    :`<div class="note" style="margin:8px 0">ชีตยังไม่มีข้อมูลรายช่วงขับ/พักของรถคันนี้ (แท็บ DFC_TIMELINE) — แสดงเฉพาะช่วงขับต่อเนื่องปัจจุบันและเวลาเริ่มรอบสะสม</div>`)
+    +(hasInf?`<div class="mute" style="font-size:12px;margin:6px 0">ช่วงพักที่ไม่มีรอบรูดบัตรคั่น คำนวณเป็น "พัก" (ถอดบัตร) — เอาเมาส์ชี้ที่แถบเพื่อดู</div>`:"");
   if(!segs.length) return `<div class="sec">Timeline</div>${cards}${note}`;
   const z=ZL[tlZi], pxh=36*z;
   const bk=t=>new Date(t+7*HR);
@@ -522,25 +582,32 @@ function tlSection(v){
   let ticks="";
   for(let t=s0;t<=t1;t+=HR){ const d=bk(t), h=d.getUTCHours(); if(h%step) continue;
     ticks+=h===0?`<div class="tk dt" style="left:${X(t)}px">${p2(d.getUTCDate())}/${p2(d.getUTCMonth()+1)}</div>`:`<div class="tk" style="left:${X(t)}px">${p2(h)}:00</div>`; }
-  let blocks="", marks="", cum=0; const first=M.real?segs[0]:null;
-  segs.forEach((g,i)=>{
+  let blocks="", marks="";
+  const oldOf=g=>T.found&&g.b<=T.start+1000?" old":"";
+  segs.forEach(g=>{
     if(g.b<s0) return;
     const l=X(Math.max(g.a,s0)), w=Math.max(2,X(g.b)-l), dur=g.b-g.a, m=dur/6e4;
     const lbl=w>=90?durTxt(dur):w>=40?(m<60?Math.round(m)+" น.":(m/60).toFixed(1)+" ชม."):"";
     if(g.k==="u") blocks+=`<div class="tu" style="left:${l}px;width:${w}px">${w>120?"ไม่มีข้อมูลรายช่วง":""}</div>`;
     else if(g.k==="d"){
-      blocks+=`<div class="tb d ${dur>4*HR?"bad":""}" style="top:33px;left:${l}px;width:${w}px" title="ขับ ${durTxt(dur)}">${lbl}</div>`;
-      if(dur>4*HR) marks+=`<div class="tw" style="left:${X(g.a+4*HR)-6}px" title="ขับต่อเนื่องครบ 4 ชม.">⚠</div>`;
-      cum+=dur;
+      const c0=cinfo.get(g)||0, okMs=Math.max(0,Math.min(dur,CONT_LIMIT-c0));
+      if(c0+dur>CONT_LIMIT){   // ส่วนที่ขับติดกันเกิน 4 ชม. ระบายสีแดง
+        const wOk=X(g.a+okMs)-l, wBad=Math.max(2,w-wOk);
+        if(okMs>0) blocks+=`<div class="tb d${oldOf(g)}" style="top:33px;left:${l}px;width:${wOk}px;border-radius:7px 0 0 7px" title="ขับ ${durTxt(okMs)}"></div>`;
+        blocks+=`<div class="tb d bad${oldOf(g)}" style="top:33px;left:${l+wOk}px;width:${wBad}px" title="ขับติดกันเกิน 4 ชม. อีก ${durTxt(dur-okMs)} (ขับช่วงนี้ ${durTxt(dur)})">${wBad>=40?durTxt(dur-okMs):""}</div>`;
+        marks+=`<div class="tw" style="left:${X(g.a+okMs)-6}px" title="ขับต่อเนื่องครบ 4 ชม.">⚠</div>`;
+      }else blocks+=`<div class="tb d${oldOf(g)}" style="top:33px;left:${l}px;width:${w}px" title="ขับ ${durTxt(dur)}">${lbl}</div>`;
     }else{
-      const cl=(g.p||g===first)?"pre":m>=30?"rest":"short";
-      blocks+=`<div class="tb ${cl}" style="top:69px;left:${l}px;width:${w}px" title="พัก ${durTxt(dur)}">${cl==="short"?"":((g.p||g===first)&&w>=140?"พักก่อนทริป "+durTxt(dur):lbl)}</div>`;
+      const long=dur>=TRIP_BREAK, cl=long?"pre":m>=30?"rest":"short";
+      const tip="พัก "+durTxt(dur)+(long?" · ครบ 10 ชม. = จบทริป":"")+(g.inf?" · คำนวณจากช่วงที่ไม่มีรอบรูดบัตร":"");
+      blocks+=`<div class="tb ${cl}${oldOf(g)}" style="top:69px;left:${l}px;width:${w}px" title="${tip}">${cl==="short"?"":(long&&w>=140?"พักก่อนทริป "+durTxt(dur):lbl)}</div>`;
     }
   });
+  if(T.found&&T.start>=s0) marks+=`<div class="tt" style="left:${X(T.start)}px"><span>เริ่มทริป ${bk(T.start).toISOString().slice(11,16)}</span></div>`;
   tlNowX=X(now);
   const z0=`<div class="tlz"><button class="b" id="tlm" type="button" aria-label="ซูมออก">−</button><b id="tlzl">${z}x</b><button class="b" id="tlp" type="button" aria-label="ซูมเข้า">+</button><button class="b" id="tlr0" type="button">รีเซ็ต</button></div>`;
   return `<div class="sec">Timeline</div>${cards}${note}${legend}${z0}
-  <div class="tlr"><div class="tll"><div></div><div><b>ขับ</b><span>รวม ${durTxt(total)}</span></div><div><b>พัก</b><span>${M.real?"รวม "+durTxt(rs.reduce((t,x)=>t+x.b-x.a,0)):"-"}</span></div></div>
+  <div class="tlr"><div class="tll"><div></div><div><b>ขับ</b><span>ทริปนี้ ${durTxt(total)}</span></div><div><b>พัก</b><span>${calc?"ทริปนี้ "+(trs.length?durTxt(trs.reduce((t,x)=>t+x.b-x.a,0)):"-"):"-"}</span></div></div>
   <div class="tls" id="tlw"><div class="tin" style="width:${W}px"><div class="lane l2" style="top:64px"></div>${ticks}${blocks}${marks}<div class="tnow" style="left:${tlNowX}px"><span>ตอนนี้ ${bk(now).toISOString().slice(11,16)}</span></div></div></div></div>`;
 }
 function tlBind(){
@@ -559,6 +626,7 @@ function drawerRender(){
   const hasPos=v.lat!=null&&v.lon!=null&&(v.lat||v.lon);
   const contTxt=v.cont==null?"-":`${Math.round(v.cont)} นาที <span class="mute">(${fmtMin(v.cont)})</span>`;
   const dayTxt=v.daily==null?"-":`${v.daily} ชม. <span class="mute">(${fmtH(v.daily)})</span>`;
+  const tls=tlSection(v);
   $("drBody").innerHTML=`
     <h2>${esc(v.plate)}</h2>
     <div style="margin:6px 0 4px"><span class="badge ${cl}">${esc(lb)}</span>${v.dev?` <span class="badge b-dev">อุปกรณ์แจ้งเตือน: ${esc(v.dev)}</span>`:""}</div>
@@ -572,12 +640,12 @@ function drawerRender(){
     ${kv("GPS ล่าสุด",esc(fmtDT(v.gps))+(isFinite(age)?` <span class="mute">(${age<1?"เมื่อสักครู่":Math.round(age)+" นาทีที่แล้ว"})</span>`:"")+(isStale(v)?' <span style="color:var(--bad)">· หยุดส่ง</span>':""))}
     ${kv("พิกัดปัจจุบัน",hasPos?'<span id="drLoc">กำลังค้นหาชื่อพื้นที่…</span><div class="mute" style="font-weight:400">'+v.lat.toFixed(5)+", "+v.lon.toFixed(5)+"</div>":"-")}
     ${hasPos?`<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">เปิดตำแหน่งใน Google Maps</a>`:""}
-    ${tlSection(v)}
+    ${tls}
     <div class="sec">ความคืบหน้า</div>
-    <div style="padding:6px 0">${bar(v.cont,LIMIT_CONT_MIN,"m")}</div>
-    ${driving&&v.cont!=null?kv("คาดว่าครบ 4 ชม.",eta(LIMIT_CONT_MIN-v.cont)):""}
-    <div style="padding:10px 0 6px">${bar(v.daily,LIMIT_DAY_H,"h")}</div>
-    ${driving&&v.daily!=null?kv("คาดว่าครบ 10 ชม.",eta((LIMIT_DAY_H-v.daily)*60)):""}
+    <div style="padding:6px 0">${bar(tlStat.chainMin,LIMIT_CONT_MIN,"m")}</div>
+    ${driving&&tlStat.chainMin!=null?kv("คาดว่าครบ 4 ชม. (ต้องพัก ≥ 30 น.)",eta(LIMIT_CONT_MIN-tlStat.chainMin)):""}
+    <div style="padding:10px 0 6px">${bar(tlStat.tripH,LIMIT_DAY_H,"h")}</div>
+    ${driving&&tlStat.tripH!=null?kv("คาดว่าครบ 10 ชม./ทริป",eta((LIMIT_DAY_H-tlStat.tripH)*60)):""}
     <div class="mute" style="margin-top:6px">เวลาคาดการณ์คำนวณจากการขับต่อเนื่องนับจากตอนนี้</div>
     <div class="sec">ข้อมูลเพิ่มเติม</div>
     ${kv("Sub Group",esc(v.group)||"-")}${kv("รูดบัตร (ครั้ง)",esc(v.swipe)||"-")}${kv("ความเร็ว",v.speed!=null?v.speed+" กม./ชม.":"-")}`;
@@ -810,7 +878,7 @@ setInterval(()=>{ if(view==='ready') loadSheets(); },60000);
 
 /* ===== เมนู / สลับหน้า ===== */
 const VIEWS={
-  hours:["Drivers Hours Realtime","สถานะการรูดบัตรแบบเรียลไทม์ · ขับต่อเนื่อง 4 ชม. · สะสมต่อรอบ 10 ชม."],
+  hours:["Drivers Hours Realtime","สถานะการรูดบัตรแบบเรียลไทม์ · ขับต่อเนื่อง 4 ชม. · ขับต่อทริป 10 ชม. (พัก ≥ 10 ชม. = ทริปใหม่)"],
   drivers:["วันทำงานพนักงานขับรถ","ตารางวันทำงานของพนักงานขับรถรายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"],
   vehicles:["สถานะรถ","สถานะหัว/หางรถรายวัน รายเดือน · อ่านอย่างเดียว · ดึงจาก Google Sheet"],
   ready:["Ready","สรุปความพร้อมรับงานวันนี้ · พนักงานขับรถ · รถ · ชั่วโมงขับสะสม"]};
