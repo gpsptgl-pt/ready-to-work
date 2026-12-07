@@ -457,22 +457,24 @@ function geocode(la,lo){
 /* ===== Timeline ขับ/พัก ===== */
 const TL_URL=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=DFC_TIMELINE`;
 const HR=36e5, ZL=[.5,.75,1,1.5,2,3,4];
-let TL=null, tlLoaded=0, tlZi=2, tlFresh=true, tlNowX=0;
+const TLO_URL=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=DFC_OPEN`;
+let TLO={}, TL=null, tlLoaded=0, tlZi=2, tlFresh=true, tlNowX=0;
+function tlParse(txt){
+  const rows=parseCSV(txt), h=(rows[0]||[]).map(x=>x.trim());
+  const ip=h.indexOf("ทะเบียน"), it=h.indexOf("ประเภท"), is=h.indexOf("เริ่ม"), ie=h.indexOf("สิ้นสุด");
+  if([ip,it,is,ie].some(i=>i<0)) throw 0;
+  const m={};
+  rows.slice(1).forEach(r=>{
+    const a=ts((r[is]||"").trim()), b=(r[ie]||"").trim()?ts(r[ie].trim()):Date.now();   // สิ้นสุดว่าง = ยังไม่จบ วาดถึงตอนนี้
+    if(!(r[ip]||"").trim()||isNaN(a)||isNaN(b)) return;
+    (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":"r",a,b});
+  });
+  Object.values(m).forEach(l=>l.sort((x,y)=>x.a-y.a)); return m;
+}
 async function loadTL(){
   if(Date.now()-tlLoaded<30000) return; tlLoaded=Date.now();
-  try{
-    const r=await fetch(TL_URL+"&_="+Date.now(),{cache:"no-store"}); if(!r.ok) throw 0;
-    const rows=parseCSV(await r.text()), h=(rows[0]||[]).map(x=>x.trim());
-    const ip=h.indexOf("ทะเบียน"), it=h.indexOf("ประเภท"), is=h.indexOf("เริ่ม"), ie=h.indexOf("สิ้นสุด");
-    if([ip,it,is,ie].some(i=>i<0)) throw 0;
-    const m={};
-    rows.slice(1).forEach(r=>{
-      const a=ts((r[is]||"").trim()), b=(r[ie]||"").trim()?ts(r[ie].trim()):Date.now();
-      if(!(r[ip]||"").trim()||isNaN(a)||isNaN(b)) return;
-      (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":"r",a,b});
-    });
-    Object.values(m).forEach(l=>l.sort((x,y)=>x.a-y.a)); TL=m;
-  }catch(e){ TL={}; }
+  try{ const r=await fetch(TL_URL+"&_="+Date.now(),{cache:"no-store"}); if(!r.ok) throw 0; TL=tlParse(await r.text()); }catch(e){ TL={}; }
+  try{ const r=await fetch(TLO_URL+"&_="+Date.now(),{cache:"no-store"}); if(!r.ok) throw 0; TLO=tlParse(await r.text()); }catch(e){ TLO={}; }
   if(openPlate) drawerRender();
 }
 const TRIP_BREAK=10*HR, CONT_LIMIT=4*HR, CONT_BREAK=30*6e4;
@@ -505,7 +507,8 @@ function tlTrip(segs){
 }
 function tlModel(v){
   const now=Date.now(), st=ts(v.start), cs=ts(v.cs), out=[];
-  const hist=(TL&&TL[v.plate])||[];
+  const hist=(TL&&TL[v.plate])||[], op=(TLO&&TLO[v.plate])||[];
+  if(op.length) return {real:true,segs:tlFill([...hist,...op])};   // มีข้อมูลช่วงขับรายช่วงจาก GPS
   if(!isNaN(cs)){
     // ประวัติสะสมใน DFC_TIMELINE (รอบก่อนหน้า) + รอบล่าสุดจาก API v1
     const inserted=v.ins===""?v.status!=="card_out":/^(true|1|y|yes)/i.test(v.ins);
