@@ -273,7 +273,7 @@ const URL_ALL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=
 const COL = {plate:"ทะเบียน",group:"Sub Group",driver:"คนขับ",card:"เลขบัตร 7 หลัก",status:"สถานะ",
   cont:"ขับต่อเนื่อง (นาที)",daily:"ขับสะสม (ชม.)",start:"เริ่มรอบสะสม",swipe:"รูดบัตร (ครั้ง)",gps:"GPS ล่าสุด",
   speed:"ความเร็ว (กม./ชม.)",dev:"แจ้งเตือนอุปกรณ์",lat:"ละติจูด",lon:"ลองจิจูด",
-  cs:"รอบล่าสุด เริ่ม",csMin:"รอบล่าสุด (นาที)",rest:"พักก่อนรอบ (นาที)",ins:"เสียบบัตร"};
+  cs:"รอบล่าสุด เริ่ม",csMin:"รอบล่าสุด (นาที)",rest:"พักก่อนรอบ (นาที)",ins:"เสียบบัตร",loc:"ตำแหน่งปัจจุบัน"};
 const LABEL = {near_limit:["ใกล้ครบ","b-near"],over_4h:["ครบ 4 ชม.","b-4"],over_10h:["ครบ 10 ชม.","b-10"],card_out:["ถอดบัตร / พัก","b-out"]};
 const CARDS = [
   ["all","บัตรที่ติดตาม","var(--mute)"],["active","เสียบบัตรอยู่","var(--ok)"],["near_limit","ใกล้ครบ","var(--warn)"],
@@ -304,7 +304,7 @@ function toRecords(csv){
     const g=k=>{const i=ix(k);return i<0?"":(r[i]||"").trim();};
     const n=k=>{const v=parseFloat(g(k));return isNaN(v)?null:v;};
     return {plate:g("plate"),group:g("group"),driver:g("driver"),card:g("card"),status:g("status"),
-      cont:n("cont"),daily:n("daily"),start:g("start"),swipe:g("swipe"),gps:g("gps"),speed:n("speed"),dev:g("dev"),lat:n("lat"),lon:n("lon"),cs:g("cs"),csMin:n("csMin"),rest:n("rest"),ins:g("ins")};
+      cont:n("cont"),daily:n("daily"),start:g("start"),swipe:g("swipe"),gps:g("gps"),speed:n("speed"),dev:g("dev"),lat:n("lat"),lon:n("lon"),cs:g("cs"),csMin:n("csMin"),rest:n("rest"),ins:g("ins"),loc:g("loc")};
   });
 }
 const ts = s => s ? new Date(s.replace(" ","T")+"+07:00").getTime() : NaN;
@@ -641,7 +641,7 @@ function drawerRender(){
     ${kv("ขับสะสม (ชม.)",dayTxt)}
     ${kv("เริ่มรอบสะสม",esc(fmtDT(v.start)))}
     ${kv("GPS ล่าสุด",esc(fmtDT(v.gps))+(isFinite(age)?` <span class="mute">(${age<1?"เมื่อสักครู่":Math.round(age)+" นาทีที่แล้ว"})</span>`:"")+(isStale(v)?' <span style="color:var(--bad)">· หยุดส่ง</span>':""))}
-    ${kv("พิกัดปัจจุบัน",hasPos?'<span id="drLoc">กำลังค้นหาชื่อพื้นที่…</span><div class="mute" style="font-weight:400">'+v.lat.toFixed(5)+", "+v.lon.toFixed(5)+"</div>":"-")}
+    ${kv("ตำแหน่งปัจจุบัน",hasPos||v.loc?'<span id="drLoc">'+(v.loc?esc(v.loc):"กำลังค้นหาชื่อพื้นที่…")+'</span><div class="mute" style="font-weight:400">'+(hasPos?v.lat.toFixed(5)+", "+v.lon.toFixed(5):"")+"</div>":"-")}
     ${hasPos?`<a class="lnk" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">เปิดตำแหน่งใน Google Maps</a>`:""}
     ${tls}
     <div class="sec">ความคืบหน้า</div>
@@ -654,7 +654,7 @@ function drawerRender(){
     ${kv("Sub Group",esc(v.group)||"-")}${kv("รูดบัตร (ครั้ง)",esc(v.swipe)||"-")}${kv("ความเร็ว",v.speed!=null?v.speed+" กม./ชม.":"-")}`;
   const tw=$("tlw");
   if(tw){ tw.scrollLeft=(tlFresh||keep==null)?Math.max(0,tlNowX-tw.clientWidth*0.75):keep; tlFresh=false; tlBind(); }
-  if(hasPos){
+  if(hasPos&&!v.loc){
     const plate=v.plate, set=t=>{ const el=$("drLoc"); if(el&&openPlate===plate) el.textContent=t; };
     const c=GEO[geoKey(v.lat,v.lon)];
     if(c) set(c);
