@@ -302,7 +302,7 @@ function toRecords(csv){
   const head=rows[0].map(h=>h.trim()), ix=k=>head.indexOf(COL[k]);
   return rows.slice(1).filter(r=>r[ix("plate")]).map(r=>{
     const g=k=>{const i=ix(k);return i<0?"":(r[i]||"").trim();};
-    const n=k=>{const v=parseFloat(g(k));return isNaN(v)?null:v;};
+    const n=k=>{const s=String(g(k)||"").trim(), m=s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/), v=m?+m[1]+(+m[2])/60+(+(m[3]||0))/3600:parseFloat(s);return isNaN(v)?null:v;};   // รับทั้งเลขล้วนและรูปแบบเวลา h:mm:ss ที่ Sheets อาจแปลงให้
     return {plate:g("plate"),group:g("group"),driver:g("driver"),card:g("card"),status:g("status"),
       cont:n("cont"),daily:n("daily"),start:g("start"),swipe:g("swipe"),gps:g("gps"),speed:n("speed"),dev:g("dev"),lat:n("lat"),lon:n("lon"),cs:g("cs"),csMin:n("csMin"),rest:n("rest"),ins:g("ins"),loc:g("loc")};
   });
@@ -468,7 +468,7 @@ function tlParse(txt){
   rows.slice(1).forEach(r=>{
     const a=ts((r[is]||"").trim()), open=!(r[ie]||"").trim(), b=open?Date.now():ts(r[ie].trim());   // สิ้นสุดว่าง = ยังไม่จบ วาดถึงตอนนี้
     if(!(r[ip]||"").trim()||isNaN(a)||isNaN(b)) return;
-    (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":"r",a,b,open,pa:ia>=0?(r[ia]||"").trim():"",pb:ib>=0?(r[ib]||"").trim():""});
+    (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":/ไม่ทราบ|unknown/i.test(r[it])?"u":"r",a,b,open,pa:ia>=0?(r[ia]||"").trim():"",pb:ib>=0?(r[ib]||"").trim():""});
   });
   Object.values(m).forEach(l=>l.sort((x,y)=>x.a-y.a)); return m;
 }
@@ -595,7 +595,7 @@ function tlSection(v){
     if(g.b<s0) return;
     const l=X(Math.max(g.a,s0)), w=Math.max(2,X(g.b)-l), dur=g.b-g.a, m=dur/6e4;
     const lbl=w>=90?durTxt(dur):w>=40?(m<60?Math.round(m)+" น.":(m/60).toFixed(1)+" ชม."):"";
-    if(g.k==="u") blocks+=`<div class="tu" style="left:${l}px;width:${w}px">${w>120?"ไม่มีข้อมูลรายช่วง":""}</div>`;
+    if(g.k==="u") blocks+=`<div class="tu" style="left:${l}px;width:${w}px" title="${esc("ไม่มีข้อมูลช่วงนี้ (สัญญาณ/ระบบเก็บข้อมูลขาด)\n"+fdt(g.a)+" – "+fdt(g.b))}">${w>120?"ไม่มีข้อมูลรายช่วง":""}</div>`;
     else if(g.k==="d"){
       const c0=cinfo.get(g)||0, okMs=Math.max(0,Math.min(dur,CONT_LIMIT-c0));
       if(c0+dur>CONT_LIMIT){   // ส่วนที่ขับติดกันเกิน 4 ชม. ระบายสีแดง
