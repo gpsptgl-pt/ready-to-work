@@ -304,7 +304,7 @@ function toRecords(csv){
     const g=k=>{const i=ix(k);return i<0?"":(r[i]||"").trim();};
     const n=k=>{const s=String(g(k)||"").trim(), m=s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/), v=m?+m[1]+(+m[2])/60+(+(m[3]||0))/3600:parseFloat(s);return isNaN(v)?null:v;};   // รับทั้งเลขล้วนและรูปแบบเวลา h:mm:ss ที่ Sheets อาจแปลงให้
     return {plate:g("plate"),group:g("group"),driver:g("driver"),card:g("card"),status:g("status"),
-      cont:n("cont"),daily:n("daily"),start:g("start"),swipe:g("swipe"),gps:g("gps"),speed:n("speed"),dev:g("dev"),lat:n("lat"),lon:n("lon"),cs:g("cs"),csMin:n("csMin"),rest:n("rest"),ins:g("ins"),loc:g("loc")};
+      cont:n("cont"),daily:n("daily"),start:g("start"),swipe:g("swipe"),gps:g("gps"),speed:n("speed"),dev:g("dev"),lat:n("lat"),lon:n("lon"),cs:g("cs"),csMin:n("csMin"),rest:n("rest"),ins:g("ins"),loc:g("loc"),key:g("plate")+"|"+g("card")};
   });
 }
 const ts = s => s ? new Date(s.replace(" ","T")+"+07:00").getTime() : NaN;
@@ -463,12 +463,13 @@ function tlParse(txt){
   const rows=parseCSV(txt), h=(rows[0]||[]).map(x=>x.trim());
   const ip=h.indexOf("ทะเบียน"), it=h.indexOf("ประเภท"), is=h.indexOf("เริ่ม"), ie=h.indexOf("สิ้นสุด");
   if([ip,it,is,ie].some(i=>i<0)) throw 0;
-  const ia=h.indexOf("สถานที่เริ่ม"), ib=h.indexOf("สถานที่จบ");
+  const ia=h.indexOf("สถานที่เริ่ม"), ib=h.indexOf("สถานที่จบ"), ic=h.indexOf("เลขบัตร");
   const m={};
   rows.slice(1).forEach(r=>{
     const a=ts((r[is]||"").trim()), open=!(r[ie]||"").trim(), b=open?Date.now():ts(r[ie].trim());   // สิ้นสุดว่าง = ยังไม่จบ วาดถึงตอนนี้
     if(!(r[ip]||"").trim()||isNaN(a)||isNaN(b)) return;
-    (m[r[ip].trim()]=m[r[ip].trim()]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":/ไม่ทราบ|unknown/i.test(r[it])?"u":"r",a,b,open,pa:ia>=0?(r[ia]||"").trim():"",pb:ib>=0?(r[ib]||"").trim():""});
+    const kk=r[ip].trim()+"|"+(ic>=0?(r[ic]||"").trim():"");
+    (m[kk]=m[kk]||[]).push({k:/ขับ|drive/i.test(r[it])?"d":/ไม่ทราบ|unknown/i.test(r[it])?"u":"r",a,b,open,pa:ia>=0?(r[ia]||"").trim():"",pb:ib>=0?(r[ib]||"").trim():""});
   });
   Object.values(m).forEach(l=>l.sort((x,y)=>x.a-y.a)); return m;
 }
@@ -508,7 +509,7 @@ function tlTrip(segs){
 }
 function tlModel(v){
   const now=Date.now(), st=ts(v.start), cs=ts(v.cs), out=[];
-  const hist=(TL&&TL[v.plate])||[], op=(TLO&&TLO[v.plate])||[];
+  const hist=(TL&&(TL[v.key]||TL[v.plate+"|"]))||[], op=(TLO&&(TLO[v.key]||TLO[v.plate+"|"]))||[];   // แยกตามบัตร/คนขับ
   if(op.length) return {real:true,segs:tlFill([...hist,...op])};   // มีข้อมูลช่วงขับรายช่วงจาก GPS
   if(!isNaN(cs)){
     // ประวัติสะสมใน DFC_TIMELINE (รอบก่อนหน้า) + รอบล่าสุดจาก API v1
@@ -627,7 +628,7 @@ function tlBind(){
 function drawerRender(){
   if(!openPlate) return;
   const keep=$("tlw")?$("tlw").scrollLeft:null;
-  const v=DATA.find(x=>x.plate===openPlate);
+  const v=DATA.find(x=>x.key===openPlate);
   if(!v){ $("drBody").innerHTML='<div class="empty">ไม่พบรถคันนี้ในข้อมูลรอบล่าสุด</div>'; return; }
   const [lb,cl]=LABEL[v.status]||[v.status||"ปกติ","b-ok"], age=gpsAge(v);
   const driving=v.status!=="card_out";
@@ -637,6 +638,7 @@ function drawerRender(){
   const tls=tlSection(v);
   $("drBody").innerHTML=`
     <h2>${esc(v.plate)}</h2>
+    <div class="mute" style="margin-top:2px">${esc(v.driver)||"ไม่ระบุผู้ขับ"}${v.card?" · บัตร "+esc(v.card):""}</div>
     <div style="margin:6px 0 4px"><span class="badge ${cl}">${esc(lb)}</span>${v.dev?` <span class="badge b-dev">อุปกรณ์แจ้งเตือน: ${esc(v.dev)}</span>`:""}</div>
     <div class="sec">รายละเอียด</div>
     ${kv("ทะเบียน",esc(v.plate))}
@@ -660,7 +662,7 @@ function drawerRender(){
   const tw=$("tlw");
   if(tw){ tw.scrollLeft=(tlFresh||keep==null)?Math.max(0,tlNowX-tw.clientWidth*0.75):keep; tlFresh=false; tlBind(); }
   if(hasPos&&!v.loc){
-    const plate=v.plate, set=t=>{ const el=$("drLoc"); if(el&&openPlate===plate) el.textContent=t; };
+    const pk=v.key, set=t=>{ const el=$("drLoc"); if(el&&openPlate===pk) el.textContent=t; };
     const c=GEO[geoKey(v.lat,v.lon)];
     if(c) set(c);
     else geocode(v.lat,v.lon).then(set).catch(()=>set("ไม่สามารถค้นหาชื่อพื้นที่ได้"));
@@ -673,8 +675,8 @@ function openDrawer(plate){
 function closeDrawer(){
   openPlate=null; $("ov").classList.remove("on"); $("dr").classList.remove("on"); $("dr").setAttribute("aria-hidden","true");
 }
-$("rows").onclick=e=>{const tr=e.target.closest("tr[data-i]"); if(tr&&VIEW[tr.dataset.i]) openDrawer(VIEW[tr.dataset.i].plate);};
-$("rows").onkeydown=e=>{ if(e.key==="Enter"){const tr=e.target.closest("tr[data-i]"); if(tr&&VIEW[tr.dataset.i]) openDrawer(VIEW[tr.dataset.i].plate);} };
+$("rows").onclick=e=>{const tr=e.target.closest("tr[data-i]"); if(tr&&VIEW[tr.dataset.i]) openDrawer(VIEW[tr.dataset.i].key);};
+$("rows").onkeydown=e=>{ if(e.key==="Enter"){const tr=e.target.closest("tr[data-i]"); if(tr&&VIEW[tr.dataset.i]) openDrawer(VIEW[tr.dataset.i].key);} };
 $("ov").onclick=closeDrawer; $("drClose").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeDrawer(); });
 
@@ -844,7 +846,7 @@ function drawDetail_(){
       :`<div class="plate">เบอร์ ${esc(x.k)}</div><div class="mute">หัว ${esc(x.label)||'-'}${x.sub?' · หาง '+esc(x.sub):''}</div>`;
     const st=`<span class="badge ${on?'b-ok':'b-out'}">${esc(x.s)}</span>`+(!isD&&x.tail&&x.tail!==x.s?` <span class="badge b-dev">หาง: ${esc(x.tail)}</span>`:'')+
       (x.note?`<div class="mute">${esc(x.note)}${!isD&&x.tn?' · หาง: '+esc(x.tn):''}</div>`:'')+(x.by?`<div class="mute">บันทึกโดย ${esc(x.by)}</div>`:'');
-    return `<tr${m?` data-p="${esc(m.plate)}" tabindex="0"`:''}><td>${who}</td><td>${st}</td><td>${dfcCell(m,isD)}</td><td>${posCell(m)}</td></tr>`;
+    return `<tr${m?` data-p="${esc(m.key)}" tabindex="0"`:''}><td>${who}</td><td>${st}</td><td>${dfcCell(m,isD)}</td><td>${posCell(m)}</td></tr>`;
   }).join('')||'<tr><td colspan="4" class="empty">ไม่พบรายการ</td></tr>';
   $('rd-dm').innerHTML=rows.length>dlim?`<button class="b" id="rd-more" type="button">แสดงเพิ่ม (อีก ${rows.length-dlim} รายการ)</button>`:'';
 }
@@ -859,7 +861,7 @@ function drawHours(){
   $('rd-cnt').textContent=`แสดง ${Math.min(lim,L.length)} จาก ${L.length} คน`;
   $('rd-list').innerHTML=L.length?L.slice(0,lim).map(v=>{
     const p=v.daily/LIMIT_DAY_H,rem=LIMIT_DAY_H-v.daily;
-    return `<div class="rdr" data-p="${esc(v.plate)}" tabindex="0"><div><div class="plate">${esc(v.driver)}</div><div class="mute">${esc(v.plate)}${v.group?' · '+esc(v.group):''}${v.status==='card_out'?' · ถอดบัตร/พัก':''}</div>${hasPos(v)?`<a class="lnk" style="margin:2px 0 0;font-size:12px" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">📍 ดูตำแหน่ง</a>`:''}</div>
+    return `<div class="rdr" data-p="${esc(v.key)}" tabindex="0"><div><div class="plate">${esc(v.driver)}</div><div class="mute">${esc(v.plate)}${v.group?' · '+esc(v.group):''}${v.status==='card_out'?' · ถอดบัตร/พัก':''}</div>${hasPos(v)?`<a class="lnk" style="margin:2px 0 0;font-size:12px" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${v.lat},${v.lon}">📍 ดูตำแหน่ง</a>`:''}</div>
       <div class="rdt"><i style="width:${Math.min(p,1)*100}%;background:${color(p)}"></i></div>
       <div class="tx"><b>ขับแล้ว ${fmtH(v.daily)}</b><br><span style="${rem<=0?'color:var(--bad);font-weight:600':'color:var(--mute)'}">${rem<=0?'เกินแล้ว '+fmtH(-rem):'เหลือ '+fmtH(rem)}</span></div></div>`;
   }).join(''):'<div class="empty">ไม่พบรายการตามเงื่อนไขที่เลือก</div>';
